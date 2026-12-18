@@ -11,6 +11,7 @@ import { trashFile, restoreFromTrash, trashInfo, emptyTrash } from './trash'
 import { getImageMetadata, getThumbnail, getHistogram } from './imageInfo'
 import { PSD_EXTS, loadPsdAsSharp, loadImageAsSharp } from './psd'
 import { renameConvert } from './renameConvert'
+import { getPosition, setPosition, movePosition } from './bookPositions'
 
 let configManager: ConfigManager
 
@@ -588,6 +589,11 @@ ipcMain.handle('image:saveRegion', async (_e, { filePath, x, y, width, height, d
     return { ok: false, error: String(e) }
   }
 })
+
+ipcMain.handle('books:getPosition', (_e, { filePath }: { filePath: string }) => getPosition(filePath))
+ipcMain.handle('books:setPosition', (_e, { filePath, cfi, fraction }: { filePath: string; cfi: string; fraction: number }) =>
+  setPosition(filePath, { cfi, fraction }))
+ipcMain.handle('books:movePosition', (_e, { from, to }: { from: string; to: string }) => movePosition(from, to))
 
 ipcMain.handle('app:version', () => app.getVersion())
 
