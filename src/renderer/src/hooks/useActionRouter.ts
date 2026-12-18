@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext'
 import { useLoadFolder } from './useLoadFolder'
 import { useFileActions } from './useFileActions'
 import type { Action } from '../../../main/config'
+import { getActiveReader, type ReaderControls } from '../books/readerBridge'
 
 /**
  * Wire up keyboard / mouse / wheel actions.
@@ -55,6 +56,36 @@ export function useActionRouter(targetRef?: RefObject<HTMLElement | null>) {
   }, [dispatch, keep, reject, deletePermanent])
 
   useEffect(() => {
+    // A book is open in the Books tab: page keys belong to the reader, not
+    // key_mappings. Anywhere else a book is just a file (culling unchanged).
+    const activeReader = (): ReaderControls | null => {
+      const s = stateRef.current
+      if (s.railTab !== 'books' || s.files[s.currentIndex]?.type !== 'book') return null
+      return getActiveReader()
+    }
+
+    // [ / ] step to the previous / next file from inside a book, wrapping
+    // like PREVIOUS / NEXT. SELECT_FILE, so landing on a photo leaves Books.
+    const stepFile = (delta: 1 | -1) => {
+      const s = stateRef.current
+      const n = s.files.length
+      if (n === 0) return
+      dispatch({ type: 'SELECT_FILE', payload: (s.currentIndex + delta + n) % n })
+    }
+
+    const readerKey = (e: KeyboardEvent, r: ReaderControls): boolean => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return false
+      switch (e.key) {
+        case 'ArrowLeft': case 'PageUp': r.prev(); return true
+        case 'ArrowRight': case 'PageDown': case ' ': r.next(); return true
+        case 'Home': r.first(); return true
+        case 'End': r.last(); return true
+        case '[': stepFile(-1); return true
+        case ']': stepFile(1); return true
+        default: return false
+      }
+    }
+
     const getSettings = () => {
       const s = stateRef.current
       if (!s.config) return null
@@ -101,6 +132,12 @@ export function useActionRouter(targetRef?: RefObject<HTMLElement | null>) {
         return
       }
 
+      const reader = activeReader()
+      if (reader && readerKey(e, reader)) {
+        e.preventDefault()
+        return
+      }
+
       const settings = getSettings()
       if (!settings) return
       const action = settings.key_mappings[e.code] || settings.key_mappings[e.key]
@@ -134,6 +171,17 @@ export function useActionRouter(targetRef?: RefObject<HTMLElement | null>) {
     }
 
     const onWheel = (e: WheelEvent) => {
+      const reader = activeReader()
+      if (reader) {
+        e.preventDefault()
+        if (e.ctrlKey || e.metaKey) { reader.zoom(e.deltaY < 0 ? 1 : -1); return }
+        const now = Date.now()
+        if (now - lastWheelNavRef.current < 90) return
+        lastWheelNavRef.current = now
+        if (e.deltaY > 0) reader.next()
+        else if (e.deltaY < 0) reader.prev()
+        return
+      }
       const settings = getSettings()
       if (!settings) return
       if (e.ctrlKey || e.metaKey) {
