@@ -57,7 +57,9 @@ const BOOK_MIME: Record<string, string> = {
 // The aperture:// scheme must be registered as privileged before app-ready so
 // it can stream video and act as a secure context for <img>/fetch.
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'aperture', privileges: { secure: true, stream: true, bypassCSP: true, supportFetchAPI: true } }
+  // No bypassCSP: book content must stay subject to the page CSP (no scripts
+  // from aperture:// either). aperture: is allowed explicitly where needed.
+  { scheme: 'aperture', privileges: { secure: true, stream: true, supportFetchAPI: true } }
 ])
 
 function extractFilePath(argv: string[]): string | null {
@@ -110,6 +112,17 @@ function createWindow(): void {
 
   win.on('ready-to-show', () => { win.show(); win.maximize() })
   win.webContents.on('context-menu', (e) => { e.preventDefault() })
+
+  // Links in books call window.open. A new window would inherit the preload
+  // (window.api) — never create one. Web links go to the default browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  // The app window itself never navigates away from the app.
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) e.preventDefault()
+  })
 
   // Custom protocol for serving local image/video files. HEIC/HEIF/TIFF are
   // transcoded to PNG via sharp (with EXIF orientation applied); everything

@@ -12,6 +12,8 @@ export interface FoliateBook {
   rendition?: { layout?: string; spread?: string }
   sections: unknown[]
   getCover?: () => Promise<Blob | null> | Blob | null
+  /** Fires 'data' for each resource before it becomes a blob: URL. */
+  transformTarget?: EventTarget
 }
 
 export interface RelocateDetail {
