@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { useApp } from '../../context/AppContext'
 import { DecoCorner, IcX, IcGrid, IcPalette, IcCpu, IcMouse, IcKeyboard } from '../Icons'
 import type { Config } from '../../../../main/config'
+import { samePath } from '../../utils/paths'
 import GeneralTab from './tabs/GeneralTab'
 import ControlsTab from './tabs/ControlsTab'
 import AppearanceTab from './tabs/AppearanceTab'
@@ -48,6 +49,21 @@ export default function PreferencesModal() {
     await window.api.config.save(draft)
     dispatch({ type: 'SET_CONFIG', payload: draft })
     dispatch({ type: 'CLOSE_SETTINGS' })
+
+    // Showing or hiding books changes what the folder holds: rescan it now,
+    // staying on the same file when it is still there.
+    if (snapshot && draft.src && draft.options.show_books !== snapshot.options.show_books) {
+      const current = state.files[state.currentIndex]?.full_path
+      const files = await window.api.scanner.scan({
+        dir: draft.src,
+        recursive: draft.options.recursive_loading,
+        fileTypes: draft.options.file_types,
+        includeBooks: draft.options.show_books
+      })
+      dispatch({ type: 'SET_FILES', payload: files })
+      const idx = current ? files.findIndex(f => samePath(f.full_path, current)) : -1
+      if (idx >= 0) dispatch({ type: 'SET_INDEX', payload: idx })
+    }
   }
 
   const reset = async () => {

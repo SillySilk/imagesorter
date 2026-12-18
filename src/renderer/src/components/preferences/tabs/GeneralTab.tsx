@@ -121,6 +121,10 @@ export default function GeneralTab({ draft, onChange }: Props) {
         <Toggle value={draft.options.recursive_loading} onChange={v => onChange({ options: { ...draft.options, recursive_loading: v } })} />
       </Field>
 
+      <Field label="Show books & PDFs in folders" desc="EPUB, PDF and other ebooks appear in the queue as covers. Off hides them while culling; opening a book directly still works.">
+        <Toggle value={draft.options.show_books} onChange={v => onChange({ options: { ...draft.options, show_books: v } })} />
+      </Field>
+
       <Field label="File Types" desc="Extensions to include when scanning">
         <div className="chipset">
           {FILE_TYPE_OPTIONS.map(ext => (

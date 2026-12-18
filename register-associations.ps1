@@ -1,4 +1,5 @@
-# Registers Aperture as a file handler for images and videos.
+# Registers Aperture as a file handler for images and videos, and offers it
+# in "Open with" for books and PDFs.
 # Run from the repo root OR from dist\win-unpacked.
 # Re-run with -Unregister to remove associations.
 #
@@ -33,6 +34,10 @@ $Extensions = @(
     ".tiff", ".tif", ".bmp", ".avif", ".heic", ".heif",
     ".mp4", ".webm", ".mov", ".avi", ".mkv"
 )
+# Books and documents are offered in "Open with" ONLY. Their class default
+# (HKCU:\Software\Classes\<ext>) is never written: a PDF must keep opening in
+# whatever reader the user already has unless they choose Aperture themselves.
+$OpenWithExtensions = @('.epub', '.pdf', '.mobi', '.azw3', '.fb2', '.fbz', '.cbz')
 
 if ($Unregister) {
     foreach ($ext in $Extensions) {
@@ -43,6 +48,12 @@ if ($Unregister) {
         }
         $owPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$ext\OpenWithProgids"
         if (Test-Path $owPath) { Remove-ItemProperty -Path $owPath -Name $ProgId -ErrorAction SilentlyContinue }
+    }
+    foreach ($ext in $OpenWithExtensions) {
+        $owPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$ext\OpenWithProgids"
+        if (Test-Path $owPath) { Remove-ItemProperty -Path $owPath -Name $ProgId -ErrorAction SilentlyContinue }
+        $capFa = "HKCU:\Software\Aperture\Capabilities\FileAssociations"
+        if (Test-Path $capFa) { Remove-ItemProperty -Path $capFa -Name $ext -ErrorAction SilentlyContinue }
     }
     Remove-Item -Path "HKCU:\Software\Classes\$ProgId" -Recurse -ErrorAction SilentlyContinue
     Remove-Item -Path "HKCU:\Software\Classes\Applications\$ExeName" -Recurse -ErrorAction SilentlyContinue
@@ -89,6 +100,14 @@ if ($Unregister) {
         Set-ItemProperty -Path "$appPath\SupportedTypes" -Name $ext -Value ""
     }
 
+    # --- 3b. Books: Open with only, never the class default ---
+    foreach ($ext in $OpenWithExtensions) {
+        $owPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$ext\OpenWithProgids"
+        New-Item -Path $owPath -Force | Out-Null
+        New-ItemProperty -Path $owPath -Name $ProgId -PropertyType Binary -Value ([byte[]]@()) -Force | Out-Null
+        Set-ItemProperty -Path "$appPath\SupportedTypes" -Name $ext -Value ""
+    }
+
     # --- 4. Capabilities + RegisteredApplications ---
     # These make Aperture appear in Settings > Default Apps and in the
     # "Set defaults by app" list. Without them Windows never shows Aperture
@@ -100,7 +119,7 @@ if ($Unregister) {
     Set-ItemProperty -Path $capPath -Name "ApplicationIcon"        -Value "`"$ExePath`",0"
 
     New-Item -Path "$capPath\FileAssociations" -Force | Out-Null
-    foreach ($ext in $Extensions) {
+    foreach ($ext in $Extensions + $OpenWithExtensions) {
         Set-ItemProperty -Path "$capPath\FileAssociations" -Name $ext -Value $ProgId
     }
 
@@ -109,6 +128,7 @@ if ($Unregister) {
     Set-ItemProperty -Path "HKCU:\Software\RegisteredApplications" -Name $AppName -Value "Software\Aperture\Capabilities"
 
     Write-Host "Aperture registered as a file handler for images and videos."
+    Write-Host "Aperture offered in Open with for books and PDFs (your default PDF app is unchanged)."
     Write-Host "Aperture added to RegisteredApplications (will appear in Default Apps)."
     Write-Host ""
     Write-Host "To set Aperture as the DEFAULT for a type (Windows protects this"
