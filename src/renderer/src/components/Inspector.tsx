@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react'
 import { useApp } from '../context/AppContext'
 import { formatBytes, formatDate } from '../utils/formatters'
+import QueueGrid from './QueueGrid'
 
 interface Metadata {
   width: number
@@ -11,8 +12,6 @@ interface Metadata {
   color_space?: string
 }
 
-const THUMB_BATCH = 20
-
 export default function Inspector() {
   const { state, dispatch } = useApp()
   const { files, currentIndex, dispositions, config, filesToken } = state
@@ -20,16 +19,8 @@ export default function Inspector() {
 
   const [meta, setMeta] = useState<Metadata | null>(null)
   const [histogram, setHistogram] = useState<number[] | null>(null)
-  // Keyed by path, never by index. Culling shifts every later index, so an
-  // index-keyed cache shows each file its former neighbour's thumbnail.
-  const [thumbMap, setThumbMap] = useState<Map<string, string>>(new Map())
 
   const histoRef = useRef<HTMLCanvasElement>(null)
-  const currentCellRef = useRef<HTMLDivElement>(null)
-  const thumbMapRef = useRef(thumbMap)
-  thumbMapRef.current = thumbMap
-  const inFlightRef = useRef<Set<string>>(new Set())
-  const loadGenRef = useRef(0)  // bumped per folder, to discard results from the previous one
 
   // Load metadata when file changes
   useEffect(() => {
@@ -43,81 +34,6 @@ export default function Inspector() {
       .catch(() => {})
     return () => { cancelled = true }
   }, [currentFile?.full_path])
-
-  // A genuinely new folder — only SET_FILES bumps filesToken. Drop the cache
-  // and invalidate anything still in flight for the previous folder.
-  useEffect(() => {
-    loadGenRef.current++
-    inFlightRef.current.clear()
-    // Clear the ref too, not just the state. The effect below runs in this same
-    // commit and reads the ref — if it still saw the old map it would compute
-    // "nothing missing" and never reload. That blanked the grid permanently on
-    // F5 (same folder reloaded, so every path was still a hit in the old map).
-    thumbMapRef.current = new Map()
-    setThumbMap(new Map())
-  }, [filesToken])
-
-  // Fill in whatever is missing. Deliberately NOT keyed on the `files` array
-  // identity for a reset: every keep/reject/delete produces a new array, and
-  // resetting here meant one keystroke re-decoded the entire folder.
-  useEffect(() => {
-    if (files.length === 0) return
-
-    // Drop thumbnails for files that have left the list, so a long culling
-    // session doesn't hold base64 for images that are gone.
-    const present = new Set(files.map(f => f.full_path))
-    let stale = false
-    for (const key of thumbMapRef.current.keys()) {
-      if (!present.has(key)) { stale = true; break }
-    }
-    if (stale) {
-      const pruned = new Map<string, string>()
-      for (const [k, v] of thumbMapRef.current) if (present.has(k)) pruned.set(k, v)
-      setThumbMap(pruned)
-    }
-
-    const missing = files.filter(f =>
-      f.type === 'image' &&
-      !thumbMapRef.current.has(f.full_path) &&
-      !inFlightRef.current.has(f.full_path)
-    )
-    if (missing.length === 0) return
-
-    const gen = loadGenRef.current
-    missing.forEach(f => inFlightRef.current.add(f.full_path))
-
-    const loadBatch = async (start: number) => {
-      const batch = missing.slice(start, start + THUMB_BATCH)
-      if (batch.length === 0) return
-
-      const results = await Promise.all(
-        batch.map(f =>
-          window.api.image.thumbnail({ filePath: f.full_path, width: 64, height: 64 })
-            .then(thumb => ({ path: f.full_path, thumb }))
-            .catch(() => ({ path: f.full_path, thumb: '' }))
-        )
-      )
-      batch.forEach(f => inFlightRef.current.delete(f.full_path))
-
-      // Folder changed under us — these results belong to the old list.
-      if (loadGenRef.current !== gen) return
-
-      setThumbMap(prev => {
-        const next = new Map(prev)
-        results.forEach(({ path, thumb }) => next.set(path, thumb))
-        return next
-      })
-
-      loadBatch(start + THUMB_BATCH)
-    }
-
-    loadBatch(0)
-  }, [files, filesToken])
-
-  // Scroll current cell into view when index changes
-  useEffect(() => {
-    currentCellRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior })
-  }, [currentIndex])
 
   // Draw histogram
   useEffect(() => {
@@ -196,39 +112,7 @@ export default function Inspector() {
         <div className="kv"><span className="k">tags</span><span className="v">—</span></div>
       </div>
 
-      <div className="inspector-section">
-        <h4>Queue <span className="num">{files.length > 0 ? `${currentIndex + 1} / ${files.length}` : '—'}</span></h4>
-        <div className="queue-scroll">
-          <div className="queue">
-            {files.map((f, i) => {
-              const isCurrent = i === currentIndex
-              const disp = dispositions[f.full_path]
-              const thumb = thumbMap.get(f.full_path)
-              return (
-                <div
-                  key={f.full_path}
-                  ref={isCurrent ? currentCellRef : null}
-                  className={`queue-cell${isCurrent ? ' current' : disp === 'kept' ? ' kept' : disp === 'rejected' ? ' rejected' : ''}`}
-                  title={f.filename}
-                  onClick={() => dispatch({ type: 'SELECT_FILE', payload: i })}
-                >
-                  {thumb
-                    ? <img
-                        src={`data:image/png;base64,${thumb}`}
-                        alt=""
-                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
-                    : <div className="queue-cell-placeholder" />
-                  }
-                </div>
-              )
-            })}
-            {files.length === 0 && Array(8).fill(0).map((_, i) => (
-              <div key={`empty-${i}`} className="queue-cell" />
-            ))}
-          </div>
-        </div>
-      </div>
+      <QueueGrid />
 
     </aside>
   )
