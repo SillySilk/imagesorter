@@ -18,8 +18,9 @@ export interface CoverDeps {
 export async function generateCover(file: FileInfo, deps: CoverDeps): Promise<string | null> {
   const hit = await deps.lookup(file.full_path)
   if (hit) return hit
+  let book: FoliateBook | null = null
   try {
-    const book = await deps.makeBook(await deps.openFile(file.full_path))
+    book = await deps.makeBook(await deps.openFile(file.full_path))
     const blob = await book.getCover?.()
     const png = blob
       ? await deps.renderBlob(blob)
@@ -28,6 +29,10 @@ export async function generateCover(file: FileInfo, deps: CoverDeps): Promise<st
   } catch (e) {
     console.warn('Cover failed:', file.full_path, e)
     return null
+  } finally {
+    // A PDF.js document owns a Web Worker; without this every PDF cover left
+    // one running.
+    try { book?.destroy?.() } catch { /* already gone */ }
   }
 }
 
@@ -93,17 +98,57 @@ const defaultDeps: CoverDeps = {
 }
 
 // One book at a time: opening a book reads it whole into memory, and a
-// Downloads folder can hold hundreds of PDFs.
-let queue: Promise<unknown> = Promise.resolve()
-const pending = new Map<string, Promise<string | null>>()
+// Downloads folder can hold hundreds of PDFs. The file on screen jumps the
+// queue, and leaving a folder drops its covers that haven't started.
+export function createCoverQueue(generate: (file: FileInfo) => Promise<string | null>) {
+  type Job = { file: FileInfo; gen: number; priority: boolean; resolve: (v: string | null) => void }
+  const waiting: Job[] = []
+  const pending = new Map<string, Promise<string | null>>()
+  let gen = 0
+  let running = false
 
-export function ensureCover(file: FileInfo): Promise<string | null> {
-  const key = file.full_path.toLowerCase()
-  const existing = pending.get(key)
-  if (existing) return existing
-  const job = queue.then(() => generateCover(file, defaultDeps))
-  queue = job.catch(() => {})
-  pending.set(key, job)
-  job.finally(() => pending.delete(key))
-  return job
+  const pump = async (): Promise<void> => {
+    if (running) return
+    running = true
+    while (waiting.length) {
+      const job = waiting.shift()!
+      if (job.gen !== gen && !job.priority) { job.resolve(null); continue }
+      job.resolve(await generate(job.file).catch(() => null))
+    }
+    running = false
+  }
+
+  return {
+    request(file: FileInfo, opts: { priority?: boolean } = {}): Promise<string | null> {
+      const key = file.full_path.toLowerCase()
+      const existing = pending.get(key)
+      if (existing) {
+        if (opts.priority) {
+          const i = waiting.findIndex(j => j.file.full_path.toLowerCase() === key)
+          if (i >= 0) { waiting[i].priority = true; if (i > 0) waiting.unshift(...waiting.splice(i, 1)) }
+        }
+        return existing
+      }
+      const job = new Promise<string | null>(resolve => {
+        const j: Job = { file, gen, priority: !!opts.priority, resolve }
+        if (opts.priority) waiting.unshift(j); else waiting.push(j)
+      })
+      pending.set(key, job)
+      job.finally(() => pending.delete(key))
+      void pump()
+      return job
+    },
+    newFolder(): void { gen++ }
+  }
+}
+
+const queue = createCoverQueue(file => generateCover(file, defaultDeps))
+
+export function ensureCover(file: FileInfo, opts: { priority?: boolean } = {}): Promise<string | null> {
+  return queue.request(file, opts)
+}
+
+/** Called when a new folder loads (filesToken changes). */
+export function dropQueuedCovers(): void {
+  queue.newFolder()
 }

@@ -55,4 +55,22 @@ describe('QueueGrid thumbnail cache', () => {
     act(() => { ctl.app.dispatch({ type: 'SET_FILES', payload: files }) })   // F5: same folder, new token
     await waitFor(() => expect(api.image.thumbnail).toHaveBeenCalledTimes(6))
   })
+
+  it('stops loading thumbnails when the grid is hidden', async () => {
+    // Switching rail tabs mid-load used to leave the old grid's batches
+    // running to the end of the folder beside the new grid's.
+    const many = Array.from({ length: 45 }, (_, i) => ({ filename: `${i}.jpg`, relative_path: '', full_path: `D:\\big\\${i}.jpg`, type: 'image' as const }))
+    let release!: () => void
+    const gate = new Promise<void>(r => { release = r })
+    api.image.thumbnail = vi.fn(() => gate.then(() => 'AAAA'))
+    render(<AppProvider><Harness /></AppProvider>)
+    await waitFor(() => expect(ctl.app.state.config).toBeTruthy())
+    act(() => { ctl.app.dispatch({ type: 'SET_FILES', payload: many }) })
+    await waitFor(() => expect(api.image.thumbnail).toHaveBeenCalledTimes(20))
+    act(() => { ctl.setShown(false) })
+    release()
+    await new Promise(r => setTimeout(r, 50))
+    expect(api.image.thumbnail).toHaveBeenCalledTimes(20)
+  })
 })
+

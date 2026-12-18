@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useApp } from '../context/AppContext'
-import { ensureCover } from '../books/covers'
+import { ensureCover, dropQueuedCovers } from '../books/covers'
 
 const THUMB_BATCH = 20
 
@@ -31,6 +31,7 @@ export default function QueueGrid() {
     // Remounted on the same folder (a tab switch): keep what we have.
     if (shared.token === filesToken) return
     shared.token = filesToken
+    dropQueuedCovers()
     loadGenRef.current++
     inFlightRef.current.clear()
     // Clear the ref too, not just the state. The effect below runs in this same
@@ -42,6 +43,10 @@ export default function QueueGrid() {
   }, [filesToken])
 
   useEffect(() => { shared.map = thumbMap }, [thumbMap])
+
+  // Hidden by a rail-tab switch: stop this grid's loading. The next grid picks
+  // up whatever is still missing.
+  useEffect(() => () => { loadGenRef.current++ }, [])
 
   // Fill in whatever is missing. Deliberately NOT keyed on the `files` array
   // identity for a reset: every keep/reject/delete produces a new array, and

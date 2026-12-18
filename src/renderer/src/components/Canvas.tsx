@@ -53,7 +53,7 @@ export default function Canvas() {
     if (!isBook || isReading || !currentFile) return
     const path = currentFile.full_path
     let live = true
-    ensureCover(currentFile).then(p => {
+    ensureCover(currentFile, { priority: true }).then(p => {
       if (live) setCover({ path, url: p ? `aperture://${encodeURIComponent(p)}` : null })
     })
     return () => { live = false }

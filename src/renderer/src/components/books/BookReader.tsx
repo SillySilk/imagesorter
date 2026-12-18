@@ -171,7 +171,13 @@ export default function BookReader({ file, settings, onSettings, forwardTarget }
       setBookInfo(null)
       const view = viewRef.current
       viewRef.current = null
-      if (view) { view.close(); view.remove() }
+      if (view) {
+        const book = view.book
+        view.close()
+        view.remove()
+        // PDFs: release the PDF.js document and its worker (view.close doesn't).
+        try { book?.destroy?.() } catch { /* already gone */ }
+      }
     }
     // Spread changes need a reopen for fixed-layout books (foliate reads it at open).
   }, [file.full_path, settings.spread])
