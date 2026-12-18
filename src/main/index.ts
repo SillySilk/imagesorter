@@ -13,6 +13,7 @@ import { PSD_EXTS, loadPsdAsSharp, loadImageAsSharp } from './psd'
 import { renameConvert } from './renameConvert'
 import { getPosition, setPosition, movePosition } from './bookPositions'
 import { ServePolicy } from './servePolicy'
+import { allowFileUrl, allowFrameNavigation } from './fileUrlPolicy'
 import { lookupCover, saveCover } from './coverCache'
 
 const servePolicy = new ServePolicy()
@@ -134,6 +135,18 @@ function createWindow(): void {
   // The app window itself never navigates away from the app.
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win.webContents.getURL()) e.preventDefault()
+  })
+  // Book sections are blob: frames. A book that navigates its frame (meta
+  // refresh, link, location) would leave the app's CSP behind.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (!e.isMainFrame && !allowFrameNavigation(e.url)) e.preventDefault()
+  })
+  // CSP 'self' is file: in the packaged app, so it can't keep book content
+  // away from other local or network (UNC) files. See fileUrlPolicy.ts.
+  const rendererRoot = join(__dirname, '../renderer')
+  win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+    if (details.url.slice(0, 5).toLowerCase() !== 'file:') return callback({})
+    callback({ cancel: !allowFileUrl(details.url, rendererRoot) })
   })
 
   // Custom protocol for serving local image/video files. HEIC/HEIF/TIFF are
