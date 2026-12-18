@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { neuterLocalUrls, isTextType } from '../../src/renderer/src/books/sanitize'
+import { neuterLocalUrls } from '../../src/renderer/src/books/sanitize'
 
 describe('neuterLocalUrls', () => {
   it('breaks aperture: references so a book cannot reach local files', () => {
@@ -21,12 +21,5 @@ describe('neuterLocalUrls', () => {
   it('leaves ordinary text and relative links alone', () => {
     const s = '<p>A file: the aperture of a lens</p><img src="images/a.png"/>'
     expect(neuterLocalUrls(s)).toBe('<p>A file: the aperture of a lens</p><img src="images/a.png"/>')
-  })
-})
-
-describe('isTextType', () => {
-  it('covers markup and css', () => {
-    for (const t of ['application/xhtml+xml', 'text/html', 'text/css', 'image/svg+xml', 'application/xml']) expect(isTextType(t)).toBe(true)
-    expect(isTextType('image/jpeg')).toBe(false)
   })
 })

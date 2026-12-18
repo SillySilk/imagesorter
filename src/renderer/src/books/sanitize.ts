@@ -9,7 +9,3 @@
 export function neuterLocalUrls(text: string): string {
   return text.replace(/(?<!blob:)\b(aperture|file):(?=\s*(?:[\\/]|%5c|%2f))/gi, 'blocked:')
 }
-
-export function isTextType(type: string): boolean {
-  return /html|xml|css|svg/i.test(type)
-}

@@ -3,7 +3,7 @@ import type { FileInfo } from '../../context/AppContext'
 import type { BookSettings } from '../../../../main/config'
 import { loadFoliate, openBookFile, metaText, type FoliateView, type RelocateDetail } from '../../books/foliate'
 import { setActiveReader, setBookInfo, getBookInfo } from '../../books/readerBridge'
-import { neuterLocalUrls, isTextType } from '../../books/sanitize'
+import { neuterLocalUrls } from '../../books/sanitize'
 
 interface Props {
   file: FileInfo
@@ -71,10 +71,11 @@ export default function BookReader({ file, settings, onSettings, forwardTarget }
       if (cancelled) return
       const book = await makeBook(blob)
       if (cancelled) return
-      // Untrusted markup/CSS: stop it reaching local files via aperture:// or file://.
+      // Untrusted book text: stop it naming aperture:// or file:// URLs. Every
+      // string resource, whatever type the book declares for it. (The main
+      // process separately refuses UNC paths it never issued — see servePolicy.)
       book.transformTarget?.addEventListener('data', ((e: CustomEvent<{ data: unknown; type: string }>) => {
         const d = e.detail
-        if (!isTextType(String(d.type))) return
         d.data = Promise.resolve(d.data).then(x => typeof x === 'string' ? neuterLocalUrls(x) : x)
       }) as EventListener)
       const spread = settingsRef.current.spread

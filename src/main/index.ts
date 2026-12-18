@@ -12,6 +12,15 @@ import { getImageMetadata, getThumbnail, getHistogram } from './imageInfo'
 import { PSD_EXTS, loadPsdAsSharp, loadImageAsSharp } from './psd'
 import { renameConvert } from './renameConvert'
 import { getPosition, setPosition, movePosition } from './bookPositions'
+import { ServePolicy } from './servePolicy'
+
+const servePolicy = new ServePolicy()
+/** Records the path a file operation produced so aperture:// may serve it. */
+const issued = <T extends { ok: boolean; dest?: string; restoredPath?: string }>(r: T): T => {
+  const p = r.dest ?? r.restoredPath
+  if (r.ok && p) servePolicy.issue([p])
+  return r
+}
 
 let configManager: ConfigManager
 
@@ -75,6 +84,7 @@ function extractFilePath(argv: string[]): string | null {
 }
 
 let pendingFilePath: string | null = extractFilePath(process.argv)
+if (pendingFilePath) servePolicy.issue([pendingFilePath])
 
 // Single instance lock — focus existing window if already running
 const gotLock = app.requestSingleInstanceLock()
@@ -87,6 +97,7 @@ app.on('second-instance', (_event, argv) => {
     if (win.isMinimized()) win.restore()
     win.focus()
     const filePath = extractFilePath(argv)
+    if (filePath) servePolicy.issue([filePath])
     if (filePath) win.webContents.send('app:openFile', filePath)
   }
 })
@@ -129,6 +140,7 @@ function createWindow(): void {
   // else is streamed straight from disk so Chromium handles it natively.
   protocol.handle('aperture', async (request) => {
     const filePath = decodeURIComponent(request.url.slice('aperture://'.length))
+    if (!servePolicy.allows(filePath)) return new Response('Forbidden', { status: 403 })
     const ext = extname(filePath).toLowerCase()
 
     if (TRANSCODE_EXTS.has(ext)) {
@@ -345,10 +357,13 @@ ipcMain.handle('dialog:confirm', async (_e, { title, message, detail }: { title:
 })
 
 ipcMain.handle('scanner:scan', (_e, { dir, recursive, fileTypes, includeBooks, alwaysInclude }: ScanOptions) => {
-  return RecursiveScanner.scan(dir, recursive, fileTypes, includeBooks ?? true, alwaysInclude)
+  const files = RecursiveScanner.scan(dir, recursive, fileTypes, includeBooks ?? true, alwaysInclude)
+  servePolicy.issue(files.map(f => f.full_path))
+  return files
 })
 
-ipcMain.handle('file:move', (_e, { src, destDir }: { src: string; destDir: string }) => moveFile(src, destDir, configManager.config.options.overwrite_existing))
+ipcMain.handle('file:move', async (_e, { src, destDir }: { src: string; destDir: string }) =>
+  issued(await moveFile(src, destDir, configManager.config.options.overwrite_existing)))
 
 ipcMain.handle('file:copy', (_e, { src, destDir }: { src: string; destDir: string }) => copyFile(src, destDir))
 
@@ -359,7 +374,7 @@ ipcMain.handle('file:delete', (_e, { filePath }: { filePath: string }) => delete
 // "Delete Permanently" context-menu item.
 ipcMain.handle('file:trash', (_e, { filePath }: { filePath: string }) => trashFile(filePath))
 
-ipcMain.handle('file:restore', (_e, { trashId }: { trashId: string }) => restoreFromTrash(trashId))
+ipcMain.handle('file:restore', async (_e, { trashId }: { trashId: string }) => issued(await restoreFromTrash(trashId)))
 
 ipcMain.handle('trash:info', () => trashInfo())
 
@@ -368,14 +383,16 @@ ipcMain.handle('trash:empty', () => emptyTrash())
 // Exact-path move, used by undo to put a kept/rejected file back where it was.
 // `moveFile` can't do this: it takes a destination directory, and the file may
 // have been renamed to `foo_1.jpg` by resolveConflict on the way out.
-ipcMain.handle('file:moveTo', (_e, { src, destPath }: { src: string; destPath: string }) =>
-  movePath(src, resolveConflict(destPath)))
+ipcMain.handle('file:moveTo', async (_e, { src, destPath }: { src: string; destPath: string }) =>
+  issued(await movePath(src, resolveConflict(destPath))))
 
 // Batch Rename utility. No resolveConflict here on purpose: silently landing on
 // `shot_003_1.jpg` would break the very sequence the user asked for, so a taken
 // name is reported back as a refusal instead.
-ipcMain.handle('file:batchRename', (_e, { pairs }: { pairs: { src: string; dest: string }[] }) =>
-  batchRename(pairs))
+ipcMain.handle('file:batchRename', (_e, { pairs }: { pairs: { src: string; dest: string }[] }) => {
+  servePolicy.issue(pairs.map(p => p.dest))
+  return batchRename(pairs)
+})
 
 ipcMain.handle('image:metadata', (_e, { filePath }: { filePath: string }) => getImageMetadata(filePath))
 
@@ -549,7 +566,10 @@ ipcMain.handle('convert:renameConvert', (_e, {
   jobs: { src: string; dest: string }[]
   format: ConvertFormat
   quality: number
-}) => renameConvert(jobs, format, quality))
+}) => {
+  servePolicy.issue(jobs.map(j => j.dest))
+  return renameConvert(jobs, format, quality)
+})
 
 ipcMain.handle('image:copyToClipboard', async (_e, { filePath }: { filePath: string }) => {
   try {
