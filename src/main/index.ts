@@ -5,7 +5,7 @@ import { statSync, createReadStream, existsSync, mkdirSync } from 'fs'
 import { copyFile as fsCopyFile, stat, readFile } from 'fs/promises'
 import { Readable } from 'stream'
 import { ConfigManager, DEFAULT_CONFIG, VALID_ACTIONS } from './config'
-import { RecursiveScanner } from './scanner'
+import { RecursiveScanner, BOOK_EXTS, type ScanOptions } from './scanner'
 import { moveFile, movePath, copyFile, deleteFile, resolveConflict, batchRename } from './fileOps'
 import { trashFile, restoreFromTrash, trashInfo, emptyTrash } from './trash'
 import { getImageMetadata, getThumbnail, getHistogram } from './imageInfo'
@@ -16,7 +16,8 @@ let configManager: ConfigManager
 
 const MEDIA_EXTS = new Set([
   '.jpg', '.jpeg', '.png', '.gif', '.webp', '.tiff', '.tif', '.bmp',
-  '.svg', '.avif', '.heic', '.heif', '.psd', '.psb', '.mp4', '.webm', '.mov', '.avi', '.mkv'
+  '.svg', '.avif', '.heic', '.heif', '.psd', '.psb', '.mp4', '.webm', '.mov', '.avi', '.mkv',
+  ...BOOK_EXTS
 ])
 
 // Formats Chromium can't decode natively — transcode these to PNG on the fly
@@ -43,6 +44,13 @@ const VIDEO_MIME: Record<string, string> = {
 const IMAGE_MIME: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif',
   '.webp': 'image/webp', '.bmp': 'image/bmp', '.avif': 'image/avif', '.svg': 'image/svg+xml'
+}
+
+// Books are served from a buffer for the same reason as images: the reader
+// can hold a book open for hours, and a lingering handle would make keep /
+// reject / Delete on it fail.
+const BOOK_MIME: Record<string, string> = {
+  '.epub': 'application/epub+zip', '.pdf': 'application/pdf', '.cbz': 'application/vnd.comicbook+zip'
 }
 
 // The aperture:// scheme must be registered as privileged before app-ready so
@@ -173,6 +181,15 @@ function createWindow(): void {
       }
     }
 
+    if (BOOK_EXTS.has(ext)) {
+      try {
+        const buf = await readFile(filePath)
+        return new Response(buf, { headers: { 'content-type': BOOK_MIME[ext] || 'application/octet-stream' } })
+      } catch (e) {
+        return new Response(String(e), { status: 404 })
+      }
+    }
+
     // Serve known image types from a buffer so no file handle lingers (see
     // IMAGE_MIME note). Anything else falls back to a direct file fetch.
     const imgMime = IMAGE_MIME[ext]
@@ -284,10 +301,17 @@ ipcMain.handle('window:print', async (_e, { filePath }: { filePath: string }) =>
   }
 })
 
+const OPEN_IMAGE_VIDEO_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'tiff', 'tif', 'bmp', 'avif', 'heic', 'heif', 'psd', 'psb', 'mp4', 'webm', 'mov', 'avi', 'mkv']
+const OPEN_BOOK_EXTS = [...BOOK_EXTS].map(e => e.slice(1))
+
 ipcMain.handle('dialog:openFile', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openFile'],
-    filters: [{ name: 'Images & Videos', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'tiff', 'tif', 'bmp', 'avif', 'heic', 'heif', 'psd', 'psb', 'mp4', 'webm', 'mov', 'avi', 'mkv'] }]
+    filters: [
+      { name: 'All supported', extensions: [...OPEN_IMAGE_VIDEO_EXTS, ...OPEN_BOOK_EXTS] },
+      { name: 'Images & Videos', extensions: OPEN_IMAGE_VIDEO_EXTS },
+      { name: 'Books & Documents', extensions: OPEN_BOOK_EXTS }
+    ]
   })
   return result.canceled ? null : result.filePaths[0]
 })
@@ -306,8 +330,8 @@ ipcMain.handle('dialog:confirm', async (_e, { title, message, detail }: { title:
   return result.response === 1
 })
 
-ipcMain.handle('scanner:scan', (_e, { dir, recursive, fileTypes }: { dir: string; recursive: boolean; fileTypes: string[] }) => {
-  return RecursiveScanner.scan(dir, recursive, fileTypes)
+ipcMain.handle('scanner:scan', (_e, { dir, recursive, fileTypes, includeBooks, alwaysInclude }: ScanOptions) => {
+  return RecursiveScanner.scan(dir, recursive, fileTypes, includeBooks ?? true, alwaysInclude)
 })
 
 ipcMain.handle('file:move', (_e, { src, destDir }: { src: string; destDir: string }) => moveFile(src, destDir, configManager.config.options.overwrite_existing))

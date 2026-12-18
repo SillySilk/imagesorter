@@ -19,7 +19,11 @@ export function useLoadFile() {
     dispatch({ type: 'SET_LOADING', payload: true })
     try {
       const fileTypes = config?.options?.file_types || []
-      const files = await window.api.scanner.scan({ dir, recursive: false, fileTypes })
+      const files = await window.api.scanner.scan({
+        dir, recursive: false, fileTypes,
+        includeBooks: config?.options?.show_books ?? true,
+        alwaysInclude: filePath
+      })
 
       if (config) {
         const updated = { ...config, src: dir }

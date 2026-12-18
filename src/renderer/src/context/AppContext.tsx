@@ -6,7 +6,7 @@ export interface FileInfo {
   filename: string
   relative_path: string
   full_path: string
-  type: 'image' | 'video'
+  type: 'image' | 'video' | 'book'
 }
 
 export type Disposition = 'kept' | 'rejected' | 'skipped' | null
@@ -283,7 +283,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const files = await window.api.scanner.scan({
               dir: srcDir,
               recursive: pendingFile ? false : (config.options?.recursive_loading || false),
-              fileTypes: config.options?.file_types || []
+              fileTypes: config.options?.file_types || [],
+              includeBooks: config.options?.show_books ?? true,
+              alwaysInclude: pendingFile ?? undefined
             })
             dispatch({ type: 'SET_FILES', payload: files })
 
@@ -317,7 +319,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const files = await window.api.scanner.scan({
           dir,
           recursive: false,
-          fileTypes: cfg?.options?.file_types || []
+          fileTypes: cfg?.options?.file_types || [],
+          includeBooks: cfg?.options?.show_books ?? true,
+          alwaysInclude: filePath
         })
         dispatch({ type: 'SET_FILES', payload: files })
         const idx = files.findIndex(f => f.full_path.toLowerCase() === filePath.toLowerCase())

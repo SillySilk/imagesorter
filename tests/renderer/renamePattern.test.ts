@@ -97,4 +97,16 @@ describe('buildRenamePlan', () => {
     if (!plan.ok) return
     expect(plan.pairs.map(p => p.newName)).toEqual(['trip_1.jpg', 'trip_2.mp4'])
   })
+
+  it('leaves book files on their own extension even when forceExt is set', () => {
+    // A forced .jpg on an EPUB would hand a zip of HTML to the image converter.
+    const files = [
+      { ...f('D:\\lib\\a.png'), type: 'image' as const },
+      { ...f('D:\\lib\\novel.epub'), type: 'book' as const }
+    ]
+    const plan = buildRenamePlan(files, 'trip_#', 1, '.jpg')
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.pairs.map(p => p.newName)).toEqual(['trip_1.jpg', 'trip_2.epub'])
+  })
 })

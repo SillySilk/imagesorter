@@ -34,12 +34,12 @@ const splitExt = (filename: string): { stem: string; ext: string } => {
 }
 
 export function buildRenamePlan(
-  files: { full_path: string; filename: string; type?: 'image' | 'video' }[],
+  files: { full_path: string; filename: string; type?: 'image' | 'video' | 'book' }[],
   pattern: string,
   start: number,
   /** When set, every image file's extension is replaced with this one (the
    * Batch Rename panel's format-conversion option) — a leading dot, e.g.
-   * '.jpg'. Video files always keep their own extension regardless. */
+   * '.jpg'. Video and book files always keep their own extension regardless. */
   forceExt?: string
 ): RenamePlan {
   const p = pattern.trim()
@@ -50,7 +50,7 @@ export function buildRenamePlan(
 
   const pairs = files.map((f, i) => {
     const { ext } = splitExt(f.filename)
-    const finalExt = forceExt && f.type !== 'video' ? forceExt : ext
+    const finalExt = forceExt && f.type !== 'video' && f.type !== 'book' ? forceExt : ext
     const newName = expandPattern(p, start + i) + finalExt
     // Keep whatever separator the path already uses so the result round-trips
     // through the scanner unchanged.

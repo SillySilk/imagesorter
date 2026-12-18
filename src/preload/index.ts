@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Config } from '../main/config'
-import type { FileInfo } from '../main/scanner'
+import type { FileInfo, ScanOptions } from '../main/scanner'
 import type { TrashEntry } from '../main/trash'
 import type { BatchRenameResult } from '../main/fileOps'
 
@@ -24,7 +24,7 @@ const api = {
       ipcRenderer.invoke('dialog:confirm', opts)
   },
   scanner: {
-    scan: (opts: { dir: string; recursive: boolean; fileTypes: string[] }): Promise<FileInfo[]> =>
+    scan: (opts: ScanOptions): Promise<FileInfo[]> =>
       ipcRenderer.invoke('scanner:scan', opts)
   },
   file: {
