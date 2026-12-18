@@ -3,6 +3,12 @@ import { useApp } from '../context/AppContext'
 
 const THUMB_BATCH = 20
 
+// The grid unmounts whenever the rail switches between Cull/Sort and Books.
+// Without this the remount would re-decode every thumbnail in the folder.
+// Same rules as the component's own cache: keyed by full_path, and valid only
+// for the filesToken it was built under.
+const shared: { token: number; map: Map<string, string> } = { token: -1, map: new Map() }
+
 /** The Queue thumbnail grid, shared by the Inspector and the Books panel. */
 export default function QueueGrid() {
   const { state, dispatch } = useApp()
@@ -10,7 +16,8 @@ export default function QueueGrid() {
 
   // Keyed by path, never by index. Culling shifts every later index, so an
   // index-keyed cache shows each file its former neighbour's thumbnail.
-  const [thumbMap, setThumbMap] = useState<Map<string, string>>(new Map())
+  const [thumbMap, setThumbMap] = useState<Map<string, string>>(() =>
+    shared.token === filesToken ? shared.map : new Map())
   const currentCellRef = useRef<HTMLDivElement>(null)
   const thumbMapRef = useRef(thumbMap)
   thumbMapRef.current = thumbMap
@@ -20,6 +27,9 @@ export default function QueueGrid() {
   // A genuinely new folder — only SET_FILES bumps filesToken. Drop the cache
   // and invalidate anything still in flight for the previous folder.
   useEffect(() => {
+    // Remounted on the same folder (a tab switch): keep what we have.
+    if (shared.token === filesToken) return
+    shared.token = filesToken
     loadGenRef.current++
     inFlightRef.current.clear()
     // Clear the ref too, not just the state. The effect below runs in this same
@@ -29,6 +39,8 @@ export default function QueueGrid() {
     thumbMapRef.current = new Map()
     setThumbMap(new Map())
   }, [filesToken])
+
+  useEffect(() => { shared.map = thumbMap }, [thumbMap])
 
   // Fill in whatever is missing. Deliberately NOT keyed on the `files` array
   // identity for a reset: every keep/reject/delete produces a new array, and
