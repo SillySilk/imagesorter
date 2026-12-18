@@ -25,7 +25,8 @@ export interface UndoEntry {
   /** Index the file occupied before removal; restore puts it back here. */
   index: number
   originalPath: string
-  /** Where the file lives now, after a keep/reject move. `resolveConflict` may
+  /** Where the file lives now: after a keep/reject move, or its trash copy for a
+   * delete (a book's reading position follows it there). `resolveConflict` may
    * have renamed it, so this is the real on-disk path, not a computed one. */
   currentPath?: string
   /** Trash manifest id, for a delete. */

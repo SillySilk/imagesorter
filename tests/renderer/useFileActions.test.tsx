@@ -258,3 +258,50 @@ describe('deletePermanent', () => {
     expect(state(v).undoEntry).toBeNull()
   })
 })
+
+describe('book reading position follows the file', () => {
+  const BOOK = { filename: 'n.epub', relative_path: 'n.epub', full_path: 'D:\\lib\\n.epub', type: 'book' as const }
+
+  async function setupBook() {
+    installApi()
+    api.books = { movePosition: vi.fn().mockResolvedValue(undefined) }
+    const wrapper = ({ children }: { children: React.ReactNode }) => <AppProvider>{children}</AppProvider>
+    const view = renderHook(() => ({ app: useApp(), actions: useFileActions() }), { wrapper })
+    await waitFor(() => expect(view.result.current.app.state.config).toBeTruthy())
+    act(() => { view.result.current.app.dispatch({ type: 'SET_FILES', payload: [A, BOOK as unknown as FileInfo, C] }) })
+    act(() => { view.result.current.app.dispatch({ type: 'SET_INDEX', payload: 1 }) })
+    await waitFor(() => expect(view.result.current.app.state.currentIndex).toBe(1))
+    return view
+  }
+
+  it('position follows a kept book', async () => {
+    const v = await setupBook()
+    await act(async () => { await v.result.current.actions.keep() })
+    expect(api.books.movePosition).toHaveBeenCalledWith({ from: BOOK.full_path, to: 'D:\\lib\\Keep\\n.epub' })
+  })
+
+  it('undo moves it back', async () => {
+    const v = await setupBook()
+    await act(async () => { await v.result.current.actions.reject() })
+    await act(async () => { await v.result.current.actions.undo() })
+    expect(api.books.movePosition).toHaveBeenLastCalledWith({ from: 'D:\\lib\\Rejected\\n.epub', to: BOOK.full_path })
+  })
+
+  it('follows a book to the trash and back', async () => {
+    const v = await setupBook()
+    api.file.restore.mockResolvedValueOnce({ ok: true, restoredPath: BOOK.full_path })
+    await act(async () => { await v.result.current.actions.trash() })
+    expect(api.books.movePosition).toHaveBeenCalledWith({ from: BOOK.full_path, to: 'T:\\t\\1' })
+    await act(async () => { await v.result.current.actions.undo() })
+    expect(api.books.movePosition).toHaveBeenLastCalledWith({ from: 'T:\\t\\1', to: BOOK.full_path })
+  })
+
+  it('image keep does not call movePosition', async () => {
+    installApi()
+    api.books = { movePosition: vi.fn() }
+    const v = await setup()
+    api.books = { movePosition: vi.fn() }
+    await act(async () => { await v.result.current.actions.keep() })
+    expect(api.books.movePosition).not.toHaveBeenCalled()
+  })
+})

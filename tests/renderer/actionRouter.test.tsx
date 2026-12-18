@@ -41,7 +41,7 @@ function installApi() {
     },
     scanner: { scan: vi.fn().mockResolvedValue([]) },
     file: { trash: vi.fn(async ({ filePath }: { filePath: string }) => ({ ok: true, entry: { id: 't1', originalPath: filePath, trashPath: 'T:\\1' } })) },
-    books: { movePosition: vi.fn() },
+    books: { movePosition: vi.fn().mockResolvedValue(undefined) },
     dialog: { confirm: vi.fn().mockResolvedValue(true) }
   }
   ;(globalThis as unknown as { window: { api: unknown } }).window.api = api
