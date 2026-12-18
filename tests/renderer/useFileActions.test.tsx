@@ -304,4 +304,24 @@ describe('book reading position follows the file', () => {
     await act(async () => { await v.result.current.actions.keep() })
     expect(api.books.movePosition).not.toHaveBeenCalled()
   })
+
+  it('saves a just-turned page before the book moves', async () => {
+    // Turn a page, keep within the 500 ms save delay: the pending save must
+    // land under the old path *before* the move, or it is lost / orphaned.
+    const { setActiveReader } = await import('../../src/renderer/src/books/readerBridge')
+    const order: string[] = []
+    setActiveReader({
+      prev() {}, next() {}, first() {}, last() {}, zoom() {}, goTo() {},
+      flush: vi.fn(async () => { order.push('flush') })
+    })
+    const v = await setupBook()
+    api.file.move.mockImplementationOnce(async ({ src, destDir }: { src: string; destDir: string }) => {
+      order.push('move')
+      return { ok: true, dest: `${destDir}\\${src.split('\\').pop()}` }
+    })
+    await act(async () => { await v.result.current.actions.keep() })
+    setActiveReader(null)
+    expect(order).toEqual(['flush', 'move'])
+  })
 })
+

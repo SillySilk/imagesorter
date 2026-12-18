@@ -10,6 +10,9 @@ export interface ReaderControls {
   /** Fixed layout: zoom. Reflowable: font size ±10%. */
   zoom(delta: 1 | -1): void
   goTo(href: string): void
+  /** Writes a reading position still waiting out its save delay. Called before
+   *  the book is moved, so the position lands under the path it is moving from. */
+  flush(): Promise<void>
 }
 
 export interface BookInfo {

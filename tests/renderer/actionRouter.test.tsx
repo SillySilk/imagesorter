@@ -28,7 +28,7 @@ const config = {
 }
 
 let api: Record<string, any>
-const reader = { prev: vi.fn(), next: vi.fn(), first: vi.fn(), last: vi.fn(), zoom: vi.fn(), goTo: vi.fn() }
+const reader = { prev: vi.fn(), next: vi.fn(), first: vi.fn(), last: vi.fn(), zoom: vi.fn(), goTo: vi.fn(), flush: vi.fn().mockResolvedValue(undefined) }
 
 function installApi() {
   api = {

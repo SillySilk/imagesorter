@@ -61,6 +61,12 @@ export default function BookReader({ file, settings, onSettings, forwardTarget }
   useEffect(() => {
     let cancelled = false
     let saveTimer: number | null = null
+    let pendingSave: { cfi: string; fraction: number } | null = null
+    const savePending = async (): Promise<void> => {
+      const p = pendingSave
+      pendingSave = null
+      if (p) await window.api.books.setPosition({ filePath: file.full_path, ...p })
+    }
     setError(null)
     setReady(false)
     zoomRef.current = null
@@ -120,9 +126,8 @@ export default function BookReader({ file, settings, onSettings, forwardTarget }
           })
         }
         if (saveTimer) window.clearTimeout(saveTimer)
-        saveTimer = window.setTimeout(() => {
-          if (d.cfi) window.api.books.setPosition({ filePath: file.full_path, cfi: d.cfi, fraction: d.fraction ?? 0 })
-        }, 500)
+        pendingSave = d.cfi ? { cfi: d.cfi, fraction: d.fraction ?? 0 } : null
+        saveTimer = window.setTimeout(() => { void savePending() }, 500)
       }) as EventListener)
 
       setBookInfo({
@@ -145,6 +150,10 @@ export default function BookReader({ file, settings, onSettings, forwardTarget }
         first: () => { view.goToFraction(0) },
         last: () => { view.goToFraction(1) },
         goTo: href => { view.goTo(href) },
+        flush: () => {
+          if (saveTimer) { window.clearTimeout(saveTimer); saveTimer = null }
+          return savePending()
+        },
         zoom: delta => {
           if (view.isFixedLayout) {
             const base = zoomRef.current ?? 1
