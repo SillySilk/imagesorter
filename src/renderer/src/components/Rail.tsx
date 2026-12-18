@@ -1,6 +1,6 @@
 import React from 'react'
 import { useApp } from '../context/AppContext'
-import { IcAperture, IcCpu, IcSettings } from './Icons'
+import { IcAperture, IcBook, IcCpu, IcSettings } from './Icons'
 
 interface Props {
   onOpenSettings: () => void
@@ -9,6 +9,7 @@ interface Props {
 const items = [
   { k: 'sort' as const, Icon: IcAperture, label: 'Cull / Sort' },
   { k: 'utils' as const, Icon: IcCpu, label: 'Utilities' },
+  { k: 'books' as const, Icon: IcBook, label: 'Books' },
 ]
 
 export default function Rail({ onOpenSettings }: Props) {

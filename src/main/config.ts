@@ -26,6 +26,9 @@ export interface Config {
     confirm_delete: boolean
     overwrite_existing: boolean
     file_types: string[]
+    /** Include books & PDFs when scanning a folder. A book opened directly
+     * (File → Open, Open with) is always shown regardless. */
+    show_books: boolean
   }
   appearance: {
     theme: 'burgundy' | 'obsidian' | 'plum' | 'iron'
@@ -47,7 +50,23 @@ export interface Config {
       engine: string; scale: 2 | 3 | 4; denoise: number; tile: number
       preserve_grain: boolean; rebake_halation: boolean; match_source_filter: string
     }
+    books: BookSettings
   }
+}
+
+/** Reading settings for the Books tab. Global, not per book. */
+export interface BookSettings {
+  theme: 'dark' | 'sepia' | 'light'
+  font: 'serif' | 'sans'
+  /** Percent, 70–200. */
+  font_size: number
+  /** 1.0–2.4. */
+  line_height: number
+  /** Page margin in px, 0–160. */
+  margin: number
+  spread: 'auto' | 'single' | 'double'
+  /** Fixed-layout books and PDFs. */
+  fit: 'page' | 'width'
 }
 
 export const VALID_ACTIONS = new Set<Action>([
@@ -71,7 +90,7 @@ const DEFAULT_VIEW_SETTINGS: ModeSettings = {
 }
 
 export const DEFAULT_CONFIG: Config = {
-  schema_version: 9,
+  schema_version: 10,
   src: '',
   keep: '',
   reject: '',
@@ -83,7 +102,8 @@ export const DEFAULT_CONFIG: Config = {
     auto_advance: false,
     confirm_delete: true,
     overwrite_existing: true,
-    file_types: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'tiff', 'bmp', 'heic', 'psd', 'psb', 'cr2', 'nef', 'arw', 'dng']
+    file_types: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'tiff', 'bmp', 'heic', 'psd', 'psb', 'cr2', 'nef', 'arw', 'dng'],
+    show_books: true
   },
   appearance: {
     theme: 'burgundy',
@@ -98,7 +118,8 @@ export const DEFAULT_CONFIG: Config = {
   utilities: {
     cinema: { auto_switch: true, ab_loop_key: 'i' },
     convert: { format: 'jpeg', quality: 92, resize: 'none', strip_metadata: false, mirror_folders: false },
-    upscale: { engine: 'Real-ESRGAN_4x', scale: 4, denoise: 0, tile: 512, preserve_grain: false, rebake_halation: false, match_source_filter: 'none' }
+    upscale: { engine: 'Real-ESRGAN_4x', scale: 4, denoise: 0, tile: 512, preserve_grain: false, rebake_halation: false, match_source_filter: 'none' },
+    books: { theme: 'dark', font: 'serif', font_size: 100, line_height: 1.5, margin: 48, spread: 'auto', fit: 'page' }
   }
 }
 
@@ -207,9 +228,12 @@ export function migrate(data: Record<string, unknown>): Config {
     }
   }
 
+  // v10: options.show_books and utilities.books arrive via the deep-merge
+  // below — new keys only, nothing to rename or delete.
+
   // v8: deep-merge new top-level sections with defaults (preserves existing values)
   const merged = deepMerge(DEFAULT_CONFIG, d as Partial<Config>)
-  merged.schema_version = 9
+  merged.schema_version = 10
   return merged
 }
 

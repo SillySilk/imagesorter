@@ -59,8 +59,8 @@ describe('migrate — schema 9 removals', () => {
     expect((out.utilities as { convert: Record<string, unknown> }).convert).not.toHaveProperty('color_space')
   })
 
-  it('stamps schema_version 9', () => {
-    expect(migrate(v8Config()).schema_version).toBe(9)
+  it('stamps schema_version 10', () => {
+    expect(migrate(v8Config()).schema_version).toBe(10)
   })
 
   it('lowercases a capitalised convert format', () => {
@@ -99,9 +99,9 @@ describe('migrate — preserves real user settings', () => {
 })
 
 describe('migrate — older schemas', () => {
-  it('upgrades a v1 config (no sort_settings) to schema 9 with defaults', () => {
+  it('upgrades a v1 config (no sort_settings) to schema 10 with defaults', () => {
     const out = migrate({ src: 'C:\\Old', keep: 'C:\\Old\\Keep' })
-    expect(out.schema_version).toBe(9)
+    expect(out.schema_version).toBe(10)
     expect(out.src).toBe('C:\\Old')
     expect(out.keep).toBe('C:\\Old\\Keep')
     expect(out.sort_settings.button_mappings.left_click).toBe('keep')
@@ -173,5 +173,24 @@ describe('validate', () => {
 
   it('passes old-format configs through for migration rather than failing them', () => {
     expect(validate({ src: '', keep: '' }).ok).toBe(true)
+  })
+})
+
+describe('migrate — schema 10 books', () => {
+  it('migrate fills book defaults into a v9 config', () => {
+    const raw = v8Config()
+    raw.schema_version = 9
+    const out = migrate(raw)
+    expect(out.options.show_books).toBe(true)
+    expect(out.utilities.books).toEqual({
+      theme: 'dark', font: 'serif', font_size: 100, line_height: 1.5, margin: 48, spread: 'auto', fit: 'page'
+    })
+    expect(out.schema_version).toBe(10)
+  })
+
+  it('migrate keeps a saved show_books=false', () => {
+    const raw = v8Config()
+    ;(raw.options as Record<string, unknown>).show_books = false
+    expect(migrate(raw).options.show_books).toBe(false)
   })
 })

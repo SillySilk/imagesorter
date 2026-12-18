@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Config } from '../main/config'
-import type { FileInfo } from '../main/scanner'
+import type { FileInfo, ScanOptions } from '../main/scanner'
+import type { BookPosition } from '../main/bookPositions'
 import type { TrashEntry } from '../main/trash'
 import type { BatchRenameResult } from '../main/fileOps'
 
@@ -24,7 +25,7 @@ const api = {
       ipcRenderer.invoke('dialog:confirm', opts)
   },
   scanner: {
-    scan: (opts: { dir: string; recursive: boolean; fileTypes: string[] }): Promise<FileInfo[]> =>
+    scan: (opts: ScanOptions): Promise<FileInfo[]> =>
       ipcRenderer.invoke('scanner:scan', opts)
   },
   file: {
@@ -64,6 +65,20 @@ const api = {
       ipcRenderer.invoke('image:copyRegion', opts),
     saveRegion: (opts: { filePath: string; x: number; y: number; width: number; height: number; destDir: string }): Promise<{ ok: boolean; dest?: string; error?: string }> =>
       ipcRenderer.invoke('image:saveRegion', opts)
+  },
+  books: {
+    getPosition: (opts: { filePath: string }): Promise<BookPosition | null> =>
+      ipcRenderer.invoke('books:getPosition', opts),
+    setPosition: (opts: { filePath: string; cfi: string; fraction: number }): Promise<void> =>
+      ipcRenderer.invoke('books:setPosition', opts),
+    movePosition: (opts: { from: string; to: string }): Promise<void> =>
+      ipcRenderer.invoke('books:movePosition', opts),
+    lookupCover: (opts: { filePath: string }): Promise<string | null> =>
+      ipcRenderer.invoke('books:lookupCover', opts),
+    saveCover: (opts: { filePath: string; pngBase64: string }): Promise<string> =>
+      ipcRenderer.invoke('books:saveCover', opts),
+    fileInfo: (opts: { filePath: string }): Promise<{ size: number; modified: string }> =>
+      ipcRenderer.invoke('books:fileInfo', opts)
   },
   upscale: {
     process: (opts: { filePath: string; scale: 2 | 3 | 4; kernel: string; outputFormat: 'source' | 'png' | 'jpeg'; destDir: string | null }): Promise<{ ok: boolean; outputPath?: string; error?: string }> =>

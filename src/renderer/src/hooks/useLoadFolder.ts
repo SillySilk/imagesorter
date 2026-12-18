@@ -14,7 +14,9 @@ export function useLoadFolder() {
       const fileTypes = config?.options?.file_types || []
       const recursive = config?.options?.recursive_loading || false
 
-      const files = await window.api.scanner.scan({ dir: src, recursive, fileTypes })
+      const includeBooks = config?.options?.show_books ?? true
+
+      const files = await window.api.scanner.scan({ dir: src, recursive, fileTypes, includeBooks })
 
       // Update config.src and persist it
       if (config) {

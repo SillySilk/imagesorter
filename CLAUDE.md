@@ -57,6 +57,17 @@ All file actions have exactly one implementation: **`src/renderer/src/hooks/useF
 
 Both rules exist because of real bugs. Index keys shift every later thumbnail onto its neighbour's image the moment a file is culled. And keying the reset on the `files` array means every keep/reject/delete — which returns a new array — re-decodes the entire folder. If you touch this loader, keep the ref and the state cleared together; clearing only the state blanks the grid permanently on F5.
 
+## Books (EPUB, PDF, MOBI, AZW3, FB2, CBZ)
+
+The third rail tab. Design: `docs/superpowers/specs/2026-12-17-books-reader-design.md`.
+
+- **Engine:** foliate-js, vendored unbundled at `src/renderer/public/foliate/` (upstream commit `78914aef`, MIT; licences in `THIRD_PARTY_NOTICES.md`). Its PDF.js is the **legacy** build of pdfjs-dist 5.5.207 — the modern build calls `Uint8Array.prototype.toHex`, which Electron 33's Chromium lacks ("hashOriginal.toHex is not a function"). Upgrade Electron before swapping back.
+- **Book content is untrusted.** `index.html`'s CSP has an explicit `script-src 'self'`, which blocks every script inside a book (inline, external, handlers). Don't loosen it; the dev server gets `'unsafe-inline'` only through the `dev-csp` plugin in `electron.vite.config.ts`.
+- **aperture:// decides in the main process** (`src/main/servePolicy.ts`): local drive paths are served; a UNC path only if the app produced it (scan, opened file, move/rename/restore result), so a book naming `\\host\share` can't trigger an NTLM handshake; `\\?\` and `\\.\` never. Book text is also rewritten (`books/sanitize.ts`) as a second layer. New windows and navigation are denied (`setWindowOpenHandler`, `will-navigate`); http(s) links go to the browser.
+- **Tab switching:** only a deliberate pick (`SELECT_FILE`: grid click, File → Open, Open with) switches to Books. Next/Previous never switch, so culling past a book doesn't stall. In Books, arrows/wheel turn pages and `[` / `]` step files.
+- **Stores:** reading positions `%APPDATA%\aperture\book_positions.json` (keyed by lower-cased path; `useFileActions` moves them on keep/reject/trash/undo). Covers `%APPDATA%\aperture\covers\<sha1(path|size|mtime)>.png`.
+- **Open with only:** `register-associations.ps1` offers Aperture for book extensions via `OpenWithProgids` / `SupportedTypes` / `Capabilities` and never writes their class default, so the user's PDF reader stays the default. Don't add book extensions to `electron-builder.yml` `fileAssociations`.
+
 ## Testing
 
 **Vitest.** `npm test` (single run) or `npm run test:watch`. Config in `vitest.config.ts`.
@@ -68,6 +79,14 @@ Both rules exist because of real bugs. Index keys shift every later thumbnail on
 | `tests/main/trash.test.ts` | Trash → restore round trip, Electron `app` mocked |
 | `tests/renderer/reducer.test.ts` | Undo, session counters, `REMOVE_FILE` advance semantics |
 | `tests/renderer/useFileActions.test.tsx` | The real hook in a real provider, `window.api` mocked |
+| `tests/main/scanner.test.ts` | Book types, `show_books`, always-include of an opened file |
+| `tests/main/bookPositions.test.ts` | Position store: round trip, move, corrupt file |
+| `tests/main/servePolicy.test.ts` | aperture:// path policy (UNC, device paths) |
+| `tests/main/coverCache.test.ts` | Cover cache keys and invalidation |
+| `tests/renderer/actionRouter.test.tsx` | Reader keys/wheel in Books; culling unchanged elsewhere |
+| `tests/renderer/queueGrid.test.tsx` | Thumbnails survive a tab switch; new folder refetches |
+| `tests/renderer/covers.test.ts` | Cover generation: cache hit, title-card fallback, failure |
+| `tests/renderer/bookSanitize.test.ts` | Book-text URL rewrite (keeps `blob:file:` working) |
 
 Node is the default environment; renderer files opt into a DOM with a `// @vitest-environment jsdom` docblock on line 1.
 

@@ -20,6 +20,16 @@ export default defineConfig({
         '@renderer': resolve('src/renderer/src')
       }
     },
-    plugins: [react()]
+    plugins: [
+      react(),
+      // Production CSP allows no inline scripts, so books can't run theirs
+      // (see index.html). React refresh in dev needs an inline preamble, so
+      // relax it for the dev server only.
+      {
+        name: 'dev-csp',
+        apply: 'serve',
+        transformIndexHtml: (html: string) => html.replace("script-src 'self';", "script-src 'self' 'unsafe-inline';")
+      }
+    ]
   }
 })

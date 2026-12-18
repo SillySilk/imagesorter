@@ -1,22 +1,35 @@
 import { app, BrowserWindow, ipcMain, dialog, protocol, shell, Menu, clipboard, nativeImage, net } from 'electron'
 import { join, extname, basename, dirname, relative, isAbsolute } from 'path'
 import { pathToFileURL } from 'url'
-import { statSync, createReadStream, existsSync, mkdirSync } from 'fs'
+import { statSync, createReadStream, existsSync, mkdirSync, promises as fsp } from 'fs'
 import { copyFile as fsCopyFile, stat, readFile } from 'fs/promises'
 import { Readable } from 'stream'
 import { ConfigManager, DEFAULT_CONFIG, VALID_ACTIONS } from './config'
-import { RecursiveScanner } from './scanner'
+import { RecursiveScanner, BOOK_EXTS, type ScanOptions } from './scanner'
 import { moveFile, movePath, copyFile, deleteFile, resolveConflict, batchRename } from './fileOps'
 import { trashFile, restoreFromTrash, trashInfo, emptyTrash } from './trash'
 import { getImageMetadata, getThumbnail, getHistogram } from './imageInfo'
 import { PSD_EXTS, loadPsdAsSharp, loadImageAsSharp } from './psd'
 import { renameConvert } from './renameConvert'
+import { getPosition, setPosition, movePosition } from './bookPositions'
+import { ServePolicy } from './servePolicy'
+import { allowFileUrl, allowFrameNavigation } from './fileUrlPolicy'
+import { lookupCover, saveCover } from './coverCache'
+
+const servePolicy = new ServePolicy()
+/** Records the path a file operation produced so aperture:// may serve it. */
+const issued = <T extends { ok: boolean; dest?: string; restoredPath?: string }>(r: T): T => {
+  const p = r.dest ?? r.restoredPath
+  if (r.ok && p) servePolicy.issue([p])
+  return r
+}
 
 let configManager: ConfigManager
 
 const MEDIA_EXTS = new Set([
   '.jpg', '.jpeg', '.png', '.gif', '.webp', '.tiff', '.tif', '.bmp',
-  '.svg', '.avif', '.heic', '.heif', '.psd', '.psb', '.mp4', '.webm', '.mov', '.avi', '.mkv'
+  '.svg', '.avif', '.heic', '.heif', '.psd', '.psb', '.mp4', '.webm', '.mov', '.avi', '.mkv',
+  ...BOOK_EXTS
 ])
 
 // Formats Chromium can't decode natively — transcode these to PNG on the fly
@@ -45,10 +58,19 @@ const IMAGE_MIME: Record<string, string> = {
   '.webp': 'image/webp', '.bmp': 'image/bmp', '.avif': 'image/avif', '.svg': 'image/svg+xml'
 }
 
+// Books are served from a buffer for the same reason as images: the reader
+// can hold a book open for hours, and a lingering handle would make keep /
+// reject / Delete on it fail.
+const BOOK_MIME: Record<string, string> = {
+  '.epub': 'application/epub+zip', '.pdf': 'application/pdf', '.cbz': 'application/vnd.comicbook+zip'
+}
+
 // The aperture:// scheme must be registered as privileged before app-ready so
 // it can stream video and act as a secure context for <img>/fetch.
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'aperture', privileges: { secure: true, stream: true, bypassCSP: true, supportFetchAPI: true } }
+  // No bypassCSP: book content must stay subject to the page CSP (no scripts
+  // from aperture:// either). aperture: is allowed explicitly where needed.
+  { scheme: 'aperture', privileges: { secure: true, stream: true, supportFetchAPI: true } }
 ])
 
 function extractFilePath(argv: string[]): string | null {
@@ -64,6 +86,7 @@ function extractFilePath(argv: string[]): string | null {
 }
 
 let pendingFilePath: string | null = extractFilePath(process.argv)
+if (pendingFilePath) servePolicy.issue([pendingFilePath])
 
 // Single instance lock — focus existing window if already running
 const gotLock = app.requestSingleInstanceLock()
@@ -76,6 +99,7 @@ app.on('second-instance', (_event, argv) => {
     if (win.isMinimized()) win.restore()
     win.focus()
     const filePath = extractFilePath(argv)
+    if (filePath) servePolicy.issue([filePath])
     if (filePath) win.webContents.send('app:openFile', filePath)
   }
 })
@@ -102,11 +126,35 @@ function createWindow(): void {
   win.on('ready-to-show', () => { win.show(); win.maximize() })
   win.webContents.on('context-menu', (e) => { e.preventDefault() })
 
+  // Links in books call window.open. A new window would inherit the preload
+  // (window.api) — never create one. Web links go to the default browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  // The app window itself never navigates away from the app.
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) e.preventDefault()
+  })
+  // Book sections are blob: frames. A book that navigates its frame (meta
+  // refresh, link, location) would leave the app's CSP behind.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (!e.isMainFrame && !allowFrameNavigation(e.url)) e.preventDefault()
+  })
+  // CSP 'self' is file: in the packaged app, so it can't keep book content
+  // away from other local or network (UNC) files. See fileUrlPolicy.ts.
+  const rendererRoot = join(__dirname, '../renderer')
+  win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+    if (details.url.slice(0, 5).toLowerCase() !== 'file:') return callback({})
+    callback({ cancel: !allowFileUrl(details.url, rendererRoot) })
+  })
+
   // Custom protocol for serving local image/video files. HEIC/HEIF/TIFF are
   // transcoded to PNG via sharp (with EXIF orientation applied); everything
   // else is streamed straight from disk so Chromium handles it natively.
   protocol.handle('aperture', async (request) => {
     const filePath = decodeURIComponent(request.url.slice('aperture://'.length))
+    if (!servePolicy.allows(filePath)) return new Response('Forbidden', { status: 403 })
     const ext = extname(filePath).toLowerCase()
 
     if (TRANSCODE_EXTS.has(ext)) {
@@ -170,6 +218,15 @@ function createWindow(): void {
         })
       } catch (e) {
         console.warn('Video serve failed, falling back:', filePath, e)
+      }
+    }
+
+    if (BOOK_EXTS.has(ext)) {
+      try {
+        const buf = await readFile(filePath)
+        return new Response(buf, { headers: { 'content-type': BOOK_MIME[ext] || 'application/octet-stream' } })
+      } catch (e) {
+        return new Response(String(e), { status: 404 })
       }
     }
 
@@ -284,10 +341,17 @@ ipcMain.handle('window:print', async (_e, { filePath }: { filePath: string }) =>
   }
 })
 
+const OPEN_IMAGE_VIDEO_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'tiff', 'tif', 'bmp', 'avif', 'heic', 'heif', 'psd', 'psb', 'mp4', 'webm', 'mov', 'avi', 'mkv']
+const OPEN_BOOK_EXTS = [...BOOK_EXTS].map(e => e.slice(1))
+
 ipcMain.handle('dialog:openFile', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openFile'],
-    filters: [{ name: 'Images & Videos', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'tiff', 'tif', 'bmp', 'avif', 'heic', 'heif', 'psd', 'psb', 'mp4', 'webm', 'mov', 'avi', 'mkv'] }]
+    filters: [
+      { name: 'All supported', extensions: [...OPEN_IMAGE_VIDEO_EXTS, ...OPEN_BOOK_EXTS] },
+      { name: 'Images & Videos', extensions: OPEN_IMAGE_VIDEO_EXTS },
+      { name: 'Books & Documents', extensions: OPEN_BOOK_EXTS }
+    ]
   })
   return result.canceled ? null : result.filePaths[0]
 })
@@ -306,11 +370,14 @@ ipcMain.handle('dialog:confirm', async (_e, { title, message, detail }: { title:
   return result.response === 1
 })
 
-ipcMain.handle('scanner:scan', (_e, { dir, recursive, fileTypes }: { dir: string; recursive: boolean; fileTypes: string[] }) => {
-  return RecursiveScanner.scan(dir, recursive, fileTypes)
+ipcMain.handle('scanner:scan', (_e, { dir, recursive, fileTypes, includeBooks, alwaysInclude }: ScanOptions) => {
+  const files = RecursiveScanner.scan(dir, recursive, fileTypes, includeBooks ?? true, alwaysInclude)
+  servePolicy.issue(files.map(f => f.full_path))
+  return files
 })
 
-ipcMain.handle('file:move', (_e, { src, destDir }: { src: string; destDir: string }) => moveFile(src, destDir, configManager.config.options.overwrite_existing))
+ipcMain.handle('file:move', async (_e, { src, destDir }: { src: string; destDir: string }) =>
+  issued(await moveFile(src, destDir, configManager.config.options.overwrite_existing)))
 
 ipcMain.handle('file:copy', (_e, { src, destDir }: { src: string; destDir: string }) => copyFile(src, destDir))
 
@@ -321,7 +388,7 @@ ipcMain.handle('file:delete', (_e, { filePath }: { filePath: string }) => delete
 // "Delete Permanently" context-menu item.
 ipcMain.handle('file:trash', (_e, { filePath }: { filePath: string }) => trashFile(filePath))
 
-ipcMain.handle('file:restore', (_e, { trashId }: { trashId: string }) => restoreFromTrash(trashId))
+ipcMain.handle('file:restore', async (_e, { trashId }: { trashId: string }) => issued(await restoreFromTrash(trashId)))
 
 ipcMain.handle('trash:info', () => trashInfo())
 
@@ -330,14 +397,16 @@ ipcMain.handle('trash:empty', () => emptyTrash())
 // Exact-path move, used by undo to put a kept/rejected file back where it was.
 // `moveFile` can't do this: it takes a destination directory, and the file may
 // have been renamed to `foo_1.jpg` by resolveConflict on the way out.
-ipcMain.handle('file:moveTo', (_e, { src, destPath }: { src: string; destPath: string }) =>
-  movePath(src, resolveConflict(destPath)))
+ipcMain.handle('file:moveTo', async (_e, { src, destPath }: { src: string; destPath: string }) =>
+  issued(await movePath(src, resolveConflict(destPath))))
 
 // Batch Rename utility. No resolveConflict here on purpose: silently landing on
 // `shot_003_1.jpg` would break the very sequence the user asked for, so a taken
 // name is reported back as a refusal instead.
-ipcMain.handle('file:batchRename', (_e, { pairs }: { pairs: { src: string; dest: string }[] }) =>
-  batchRename(pairs))
+ipcMain.handle('file:batchRename', (_e, { pairs }: { pairs: { src: string; dest: string }[] }) => {
+  servePolicy.issue(pairs.map(p => p.dest))
+  return batchRename(pairs)
+})
 
 ipcMain.handle('image:metadata', (_e, { filePath }: { filePath: string }) => getImageMetadata(filePath))
 
@@ -511,7 +580,10 @@ ipcMain.handle('convert:renameConvert', (_e, {
   jobs: { src: string; dest: string }[]
   format: ConvertFormat
   quality: number
-}) => renameConvert(jobs, format, quality))
+}) => {
+  servePolicy.issue(jobs.map(j => j.dest))
+  return renameConvert(jobs, format, quality)
+})
 
 ipcMain.handle('image:copyToClipboard', async (_e, { filePath }: { filePath: string }) => {
   try {
@@ -563,6 +635,18 @@ ipcMain.handle('image:saveRegion', async (_e, { filePath, x, y, width, height, d
   } catch (e) {
     return { ok: false, error: String(e) }
   }
+})
+
+ipcMain.handle('books:getPosition', (_e, { filePath }: { filePath: string }) => getPosition(filePath))
+ipcMain.handle('books:setPosition', (_e, { filePath, cfi, fraction }: { filePath: string; cfi: string; fraction: number }) =>
+  setPosition(filePath, { cfi, fraction }))
+ipcMain.handle('books:movePosition', (_e, { from, to }: { from: string; to: string }) => movePosition(from, to))
+ipcMain.handle('books:lookupCover', (_e, { filePath }: { filePath: string }) => lookupCover(filePath))
+ipcMain.handle('books:saveCover', (_e, { filePath, pngBase64 }: { filePath: string; pngBase64: string }) =>
+  saveCover(filePath, pngBase64))
+ipcMain.handle('books:fileInfo', async (_e, { filePath }: { filePath: string }) => {
+  const st = await fsp.stat(filePath)
+  return { size: st.size, modified: st.mtime.toISOString().slice(0, 10) }
 })
 
 ipcMain.handle('app:version', () => app.getVersion())

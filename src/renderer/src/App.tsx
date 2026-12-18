@@ -5,6 +5,7 @@ import Rail from './components/Rail'
 import Canvas from './components/Canvas'
 import Inspector from './components/Inspector'
 import UtilitiesPanel from './components/utilities/UtilitiesPanel'
+import BooksPanel from './components/books/BooksPanel'
 import StatusBar from './components/StatusBar'
 import PreferencesModal from './components/preferences/PreferencesModal'
 
@@ -21,7 +22,7 @@ function AppShell() {
       <Rail onOpenSettings={() => openSettings()} />
       <div className="main">
         <Canvas />
-        {state.railTab === 'utils' ? <UtilitiesPanel /> : <Inspector />}
+        {state.railTab === 'utils' ? <UtilitiesPanel /> : state.railTab === 'books' ? <BooksPanel /> : <Inspector />}
       </div>
       <StatusBar />
       <PreferencesModal />

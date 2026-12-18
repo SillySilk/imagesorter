@@ -1,12 +1,13 @@
 import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react'
 import type { Config } from '../../../main/config'
 import { applyAppearance } from '../appearance'
+import { samePath } from '../utils/paths'
 
 export interface FileInfo {
   filename: string
   relative_path: string
   full_path: string
-  type: 'image' | 'video'
+  type: 'image' | 'video' | 'book'
 }
 
 export type Disposition = 'kept' | 'rejected' | 'skipped' | null
@@ -24,7 +25,8 @@ export interface UndoEntry {
   /** Index the file occupied before removal; restore puts it back here. */
   index: number
   originalPath: string
-  /** Where the file lives now, after a keep/reject move. `resolveConflict` may
+  /** Where the file lives now: after a keep/reject move, or its trash copy for a
+   * delete (a book's reading position follows it there). `resolveConflict` may
    * have renamed it, so this is the real on-disk path, not a computed one. */
   currentPath?: string
   /** Trash manifest id, for a delete. */
@@ -48,7 +50,7 @@ export interface AppState {
    * resolved fit scale so the readout always reflects what's on screen. */
   fitMode: boolean
   panOffset: { x: number; y: number }
-  railTab: 'sort' | 'utils'
+  railTab: 'sort' | 'utils' | 'books'
   settingsOpen: boolean
   settingsTab: string
   dispositions: Record<string, Disposition>
@@ -68,6 +70,7 @@ type AppAction =
   | { type: 'UPDATE_CONFIG'; payload: Config }
   | { type: 'SET_FILES'; payload: FileInfo[] }
   | { type: 'SET_INDEX'; payload: number }
+  | { type: 'SELECT_FILE'; payload: number }
   | { type: 'SET_MODE'; payload: 'sort' | 'view' }
   | { type: 'SET_ZOOM'; payload: number }
   | { type: 'SET_FIT_SCALE'; payload: number }
@@ -143,6 +146,16 @@ export function reducer(state: AppState, action: AppAction): AppState {
       }
     case 'SET_INDEX':
       return { ...state, currentIndex: Math.max(0, Math.min(action.payload, state.files.length - 1)), zoom: 1, fitMode: true, panOffset: { x: 0, y: 0 } }
+    case 'SELECT_FILE': {
+      // A deliberate pick (grid click, File → Open, Open with, [ / ] in Books).
+      // Picking a book opens the Books tab; picking anything else from Books
+      // goes back to Cull/Sort. Plain NEXT/PREVIOUS never switch tabs, so
+      // arrowing through a folder while culling doesn't stall on a book.
+      const index = Math.max(0, Math.min(action.payload, state.files.length - 1))
+      const isBook = state.files[index]?.type === 'book'
+      const railTab = isBook ? 'books' : (state.railTab === 'books' ? 'sort' : state.railTab)
+      return { ...state, currentIndex: index, zoom: 1, fitMode: true, panOffset: { x: 0, y: 0 }, railTab }
+    }
     case 'SET_MODE':
       return { ...state, mode: action.payload }
     case 'SET_ZOOM':
@@ -283,13 +296,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const files = await window.api.scanner.scan({
               dir: srcDir,
               recursive: pendingFile ? false : (config.options?.recursive_loading || false),
-              fileTypes: config.options?.file_types || []
+              fileTypes: config.options?.file_types || [],
+              includeBooks: config.options?.show_books ?? true,
+              alwaysInclude: pendingFile ?? undefined
             })
             dispatch({ type: 'SET_FILES', payload: files })
 
             if (pendingFile) {
-              const idx = files.findIndex(f => f.full_path.toLowerCase() === pendingFile.toLowerCase())
-              if (idx > 0) dispatch({ type: 'SET_INDEX', payload: idx })
+              const idx = files.findIndex(f => samePath(f.full_path, pendingFile))
+              if (idx >= 0) dispatch({ type: 'SELECT_FILE', payload: idx })
               const updated = { ...config, src: srcDir }
               await window.api.config.save(updated)
               dispatch({ type: 'SET_CONFIG', payload: updated })
@@ -317,11 +332,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const files = await window.api.scanner.scan({
           dir,
           recursive: false,
-          fileTypes: cfg?.options?.file_types || []
+          fileTypes: cfg?.options?.file_types || [],
+          includeBooks: cfg?.options?.show_books ?? true,
+          alwaysInclude: filePath
         })
         dispatch({ type: 'SET_FILES', payload: files })
-        const idx = files.findIndex(f => f.full_path.toLowerCase() === filePath.toLowerCase())
-        if (idx > 0) dispatch({ type: 'SET_INDEX', payload: idx })
+        const idx = files.findIndex(f => samePath(f.full_path, filePath))
+        if (idx >= 0) dispatch({ type: 'SELECT_FILE', payload: idx })
         if (cfg) {
           const updated = { ...cfg, src: dir }
           await window.api.config.save(updated)
