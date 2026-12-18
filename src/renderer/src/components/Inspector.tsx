@@ -210,7 +210,7 @@ export default function Inspector() {
                   ref={isCurrent ? currentCellRef : null}
                   className={`queue-cell${isCurrent ? ' current' : disp === 'kept' ? ' kept' : disp === 'rejected' ? ' rejected' : ''}`}
                   title={f.filename}
-                  onClick={() => dispatch({ type: 'SET_INDEX', payload: i })}
+                  onClick={() => dispatch({ type: 'SELECT_FILE', payload: i })}
                 >
                   {thumb
                     ? <img

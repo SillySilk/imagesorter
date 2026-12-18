@@ -33,7 +33,7 @@ export function useLoadFile() {
 
       dispatch({ type: 'SET_FILES', payload: files })
       const idx = files.findIndex(f => f.full_path.toLowerCase() === filePath.toLowerCase())
-      if (idx > 0) dispatch({ type: 'SET_INDEX', payload: idx })
+      if (idx >= 0) dispatch({ type: 'SELECT_FILE', payload: idx })
     } finally {
       dispatch({ type: 'SET_LOADING', payload: false })
     }

@@ -48,7 +48,7 @@ export interface AppState {
    * resolved fit scale so the readout always reflects what's on screen. */
   fitMode: boolean
   panOffset: { x: number; y: number }
-  railTab: 'sort' | 'utils'
+  railTab: 'sort' | 'utils' | 'books'
   settingsOpen: boolean
   settingsTab: string
   dispositions: Record<string, Disposition>
@@ -68,6 +68,7 @@ type AppAction =
   | { type: 'UPDATE_CONFIG'; payload: Config }
   | { type: 'SET_FILES'; payload: FileInfo[] }
   | { type: 'SET_INDEX'; payload: number }
+  | { type: 'SELECT_FILE'; payload: number }
   | { type: 'SET_MODE'; payload: 'sort' | 'view' }
   | { type: 'SET_ZOOM'; payload: number }
   | { type: 'SET_FIT_SCALE'; payload: number }
@@ -143,6 +144,16 @@ export function reducer(state: AppState, action: AppAction): AppState {
       }
     case 'SET_INDEX':
       return { ...state, currentIndex: Math.max(0, Math.min(action.payload, state.files.length - 1)), zoom: 1, fitMode: true, panOffset: { x: 0, y: 0 } }
+    case 'SELECT_FILE': {
+      // A deliberate pick (grid click, File → Open, Open with, [ / ] in Books).
+      // Picking a book opens the Books tab; picking anything else from Books
+      // goes back to Cull/Sort. Plain NEXT/PREVIOUS never switch tabs, so
+      // arrowing through a folder while culling doesn't stall on a book.
+      const index = Math.max(0, Math.min(action.payload, state.files.length - 1))
+      const isBook = state.files[index]?.type === 'book'
+      const railTab = isBook ? 'books' : (state.railTab === 'books' ? 'sort' : state.railTab)
+      return { ...state, currentIndex: index, zoom: 1, fitMode: true, panOffset: { x: 0, y: 0 }, railTab }
+    }
     case 'SET_MODE':
       return { ...state, mode: action.payload }
     case 'SET_ZOOM':
@@ -291,7 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
             if (pendingFile) {
               const idx = files.findIndex(f => f.full_path.toLowerCase() === pendingFile.toLowerCase())
-              if (idx > 0) dispatch({ type: 'SET_INDEX', payload: idx })
+              if (idx >= 0) dispatch({ type: 'SELECT_FILE', payload: idx })
               const updated = { ...config, src: srcDir }
               await window.api.config.save(updated)
               dispatch({ type: 'SET_CONFIG', payload: updated })
@@ -325,7 +336,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
         dispatch({ type: 'SET_FILES', payload: files })
         const idx = files.findIndex(f => f.full_path.toLowerCase() === filePath.toLowerCase())
-        if (idx > 0) dispatch({ type: 'SET_INDEX', payload: idx })
+        if (idx >= 0) dispatch({ type: 'SELECT_FILE', payload: idx })
         if (cfg) {
           const updated = { ...cfg, src: dir }
           await window.api.config.save(updated)

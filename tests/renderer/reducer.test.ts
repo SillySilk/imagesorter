@@ -279,3 +279,31 @@ describe('RENAME_FILES', () => {
     expect(next.sessionStats).toEqual({ kept: 2, rejected: 1, deleted: 0 })
   })
 })
+
+describe('SELECT_FILE — deliberate pick and the Books tab', () => {
+  const BOOK: FileInfo = { filename: 'n.epub', relative_path: '', full_path: 'D:\\lib\\n.epub', type: 'book' }
+
+  it('SELECT_FILE onto a book switches to books', () => {
+    const s = reducer(stateWith({ files: [A, BOOK], currentIndex: 0, railTab: 'sort' }), { type: 'SELECT_FILE', payload: 1 })
+    expect(s.currentIndex).toBe(1)
+    expect(s.railTab).toBe('books')
+  })
+
+  it('SELECT_FILE onto an image from books returns to sort', () => {
+    const s = reducer(stateWith({ files: [A, BOOK], currentIndex: 1, railTab: 'books' }), { type: 'SELECT_FILE', payload: 0 })
+    expect(s.currentIndex).toBe(0)
+    expect(s.railTab).toBe('sort')
+  })
+
+  it('SELECT_FILE onto an image from utils stays utils', () => {
+    const s = reducer(stateWith({ files: [A, BOOK], currentIndex: 1, railTab: 'utils' }), { type: 'SELECT_FILE', payload: 0 })
+    expect(s.railTab).toBe('utils')
+  })
+
+  it('NEXT onto a book does not change railTab', () => {
+    // Arrowing through a folder while culling must never stall on a book.
+    const s = reducer(stateWith({ files: [A, BOOK], currentIndex: 0, railTab: 'sort' }), { type: 'NEXT' })
+    expect(s.currentIndex).toBe(1)
+    expect(s.railTab).toBe('sort')
+  })
+})
