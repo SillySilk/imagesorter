@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, dialog, protocol, shell, Menu, clipboard, nativeImage, net } from 'electron'
 import { join, extname, basename, dirname, relative, isAbsolute } from 'path'
 import { pathToFileURL } from 'url'
-import { statSync, createReadStream, existsSync, mkdirSync } from 'fs'
+import { statSync, createReadStream, existsSync, mkdirSync, promises as fsp } from 'fs'
 import { copyFile as fsCopyFile, stat, readFile } from 'fs/promises'
 import { Readable } from 'stream'
 import { ConfigManager, DEFAULT_CONFIG, VALID_ACTIONS } from './config'
@@ -13,6 +13,7 @@ import { PSD_EXTS, loadPsdAsSharp, loadImageAsSharp } from './psd'
 import { renameConvert } from './renameConvert'
 import { getPosition, setPosition, movePosition } from './bookPositions'
 import { ServePolicy } from './servePolicy'
+import { lookupCover, saveCover } from './coverCache'
 
 const servePolicy = new ServePolicy()
 /** Records the path a file operation produced so aperture:// may serve it. */
@@ -627,6 +628,13 @@ ipcMain.handle('books:getPosition', (_e, { filePath }: { filePath: string }) => 
 ipcMain.handle('books:setPosition', (_e, { filePath, cfi, fraction }: { filePath: string; cfi: string; fraction: number }) =>
   setPosition(filePath, { cfi, fraction }))
 ipcMain.handle('books:movePosition', (_e, { from, to }: { from: string; to: string }) => movePosition(from, to))
+ipcMain.handle('books:lookupCover', (_e, { filePath }: { filePath: string }) => lookupCover(filePath))
+ipcMain.handle('books:saveCover', (_e, { filePath, pngBase64 }: { filePath: string; pngBase64: string }) =>
+  saveCover(filePath, pngBase64))
+ipcMain.handle('books:fileInfo', async (_e, { filePath }: { filePath: string }) => {
+  const st = await fsp.stat(filePath)
+  return { size: st.size, modified: st.mtime.toISOString().slice(0, 10) }
+})
 
 ipcMain.handle('app:version', () => app.getVersion())
 

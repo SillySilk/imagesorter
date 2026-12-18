@@ -21,11 +21,22 @@ export default function Inspector() {
   const [histogram, setHistogram] = useState<number[] | null>(null)
 
   const histoRef = useRef<HTMLCanvasElement>(null)
+  const [bookInfo, setBookInfo] = useState<{ size: number; modified: string } | null>(null)
+  const isBook = currentFile?.type === 'book'
 
   // Load metadata when file changes
   useEffect(() => {
+    setBookInfo(null)
     if (!currentFile || currentFile.type === 'video') { setMeta(null); setHistogram(null); return }
     let cancelled = false
+    if (currentFile.type === 'book') {
+      // Not an image: no dimensions or histogram, just the file facts.
+      setMeta(null); setHistogram(null)
+      window.api.books.fileInfo({ filePath: currentFile.full_path })
+        .then(i => { if (!cancelled) setBookInfo(i) })
+        .catch(() => {})
+      return () => { cancelled = true }
+    }
     window.api.image.metadata({ filePath: currentFile.full_path })
       .then(m => { if (!cancelled) setMeta(m) })
       .catch(() => {})
@@ -65,6 +76,11 @@ export default function Inspector() {
         {currentFile ? (
           <>
             <div className="kv"><span className="k">name</span><span className="v" style={{ fontSize: 10 }}>{currentFile.filename}</span></div>
+            {bookInfo && <>
+              <div className="kv"><span className="k">size</span><span className="v">{formatBytes(bookInfo.size)}</span></div>
+              <div className="kv"><span className="k">format</span><span className="v">{currentFile.filename.split('.').pop()?.toUpperCase()}</span></div>
+              <div className="kv"><span className="k">modified</span><span className="v">{formatDate(bookInfo.modified)}</span></div>
+            </>}
             {meta && <>
               <div className="kv"><span className="k">size</span><span className="v">{formatBytes(meta.size)}</span></div>
               <div className="kv"><span className="k">dim</span><span className="v">{meta.width} × {meta.height}</span></div>
@@ -77,7 +93,7 @@ export default function Inspector() {
         )}
       </div>
 
-      <div className="inspector-section">
+      {!isBook && <div className="inspector-section">
         <h4>Exposure</h4>
         <div className="histo">
           {histogram
@@ -88,7 +104,7 @@ export default function Inspector() {
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--text-mute)', letterSpacing: '0.18em' }}>
           <span>0</span><span>64</span><span>128</span><span>192</span><span>255</span>
         </div>
-      </div>
+      </div>}
 
       <div className="inspector-section">
         <h4>Disposition</h4>

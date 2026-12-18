@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useApp } from '../context/AppContext'
+import { ensureCover } from '../books/covers'
 
 const THUMB_BATCH = 20
 
@@ -62,7 +63,7 @@ export default function QueueGrid() {
     }
 
     const missing = files.filter(f =>
-      f.type === 'image' &&
+      (f.type === 'image' || f.type === 'book') &&
       !thumbMapRef.current.has(f.full_path) &&
       !inFlightRef.current.has(f.full_path)
     )
@@ -70,9 +71,24 @@ export default function QueueGrid() {
 
     const gen = loadGenRef.current
     missing.forEach(f => inFlightRef.current.add(f.full_path))
+    const put = (path: string, thumb: string) => setThumbMap(prev => new Map(prev).set(path, thumb))
+
+    // Books go through the cover queue, one at a time, beside the image
+    // batches rather than inside them: one slow PDF must not hold up the
+    // photo thumbnails around it.
+    for (const f of missing.filter(m => m.type === 'book')) {
+      ensureCover(f)
+        .then(cover => cover ? window.api.image.thumbnail({ filePath: cover, width: 64, height: 64 }) : '')
+        .catch(() => '')
+        .then(thumb => {
+          inFlightRef.current.delete(f.full_path)
+          if (loadGenRef.current === gen) put(f.full_path, thumb)
+        })
+    }
+    const images = missing.filter(m => m.type === 'image')
 
     const loadBatch = async (start: number) => {
-      const batch = missing.slice(start, start + THUMB_BATCH)
+      const batch = images.slice(start, start + THUMB_BATCH)
       if (batch.length === 0) return
 
       const results = await Promise.all(

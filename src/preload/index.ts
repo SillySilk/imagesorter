@@ -72,7 +72,13 @@ const api = {
     setPosition: (opts: { filePath: string; cfi: string; fraction: number }): Promise<void> =>
       ipcRenderer.invoke('books:setPosition', opts),
     movePosition: (opts: { from: string; to: string }): Promise<void> =>
-      ipcRenderer.invoke('books:movePosition', opts)
+      ipcRenderer.invoke('books:movePosition', opts),
+    lookupCover: (opts: { filePath: string }): Promise<string | null> =>
+      ipcRenderer.invoke('books:lookupCover', opts),
+    saveCover: (opts: { filePath: string; pngBase64: string }): Promise<string> =>
+      ipcRenderer.invoke('books:saveCover', opts),
+    fileInfo: (opts: { filePath: string }): Promise<{ size: number; modified: string }> =>
+      ipcRenderer.invoke('books:fileInfo', opts)
   },
   upscale: {
     process: (opts: { filePath: string; scale: 2 | 3 | 4; kernel: string; outputFormat: 'source' | 'png' | 'jpeg'; destDir: string | null }): Promise<{ ok: boolean; outputPath?: string; error?: string }> =>

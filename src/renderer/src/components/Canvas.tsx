@@ -7,6 +7,7 @@ import {
 import CinemaPlayer from './utilities/CinemaPlayer'
 import BookReader from './books/BookReader'
 import { saveBookSettings } from '../books/settings'
+import { ensureCover } from '../books/covers'
 import { useActionRouter } from '../hooks/useActionRouter'
 import { useFileActions } from '../hooks/useFileActions'
 import { useLoadFolder } from '../hooks/useLoadFolder'
@@ -45,6 +46,19 @@ export default function Canvas() {
   // reader in the Books tab, otherwise the book's cover.
   const isReading = isBook && state.railTab === 'books' && !!config
   const imageUrl = currentFile && !isBook ? `aperture://${encodeURIComponent(currentFile.full_path)}` : null
+
+  // Cull/Sort shows a book as its cover (cached by the main process).
+  const [cover, setCover] = useState<{ path: string; url: string | null } | null>(null)
+  useEffect(() => {
+    if (!isBook || isReading || !currentFile) return
+    const path = currentFile.full_path
+    let live = true
+    ensureCover(currentFile).then(p => {
+      if (live) setCover({ path, url: p ? `aperture://${encodeURIComponent(p)}` : null })
+    })
+    return () => { live = false }
+  }, [isBook, isReading, currentFile?.full_path])
+  const coverUrl = cover && currentFile && cover.path === currentFile.full_path ? cover.url : undefined
 
   // Fit scale = largest scale (capped at 100%) that shows the whole image in
   // the frame. effectiveScale is the real on-screen scale: fit scale in fit
@@ -360,9 +374,12 @@ export default function Canvas() {
         />
       ) : isBook ? (
         <div className="image-frame" ref={imageFrameRef}>
-          <div className="placeholder" style={{ cursor: 'pointer' }} onClick={() => dispatch({ type: 'SET_RAIL_TAB', payload: 'books' })}>
-            <div>Open the Books tab to read</div>
-            <div style={{ fontSize: 9, opacity: 0.6 }}>{currentFile?.filename}</div>
+          <div className="book-cover" title="Open in the Books tab" onClick={() => dispatch({ type: 'SET_RAIL_TAB', payload: 'books' })}>
+            {coverUrl
+              ? <img src={coverUrl} alt={currentFile?.filename} draggable={false} />
+              : coverUrl === null
+                ? <div className="book-cover-none">Couldn't read this book's cover<br /><span>{currentFile?.filename}</span></div>
+                : null}
           </div>
         </div>
       ) : (
