@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react'
 import type { Config } from '../../../main/config'
 import { applyAppearance } from '../appearance'
+import { samePath } from '../utils/paths'
 
 export interface FileInfo {
   filename: string
@@ -301,7 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             dispatch({ type: 'SET_FILES', payload: files })
 
             if (pendingFile) {
-              const idx = files.findIndex(f => f.full_path.toLowerCase() === pendingFile.toLowerCase())
+              const idx = files.findIndex(f => samePath(f.full_path, pendingFile))
               if (idx >= 0) dispatch({ type: 'SELECT_FILE', payload: idx })
               const updated = { ...config, src: srcDir }
               await window.api.config.save(updated)
@@ -335,7 +336,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           alwaysInclude: filePath
         })
         dispatch({ type: 'SET_FILES', payload: files })
-        const idx = files.findIndex(f => f.full_path.toLowerCase() === filePath.toLowerCase())
+        const idx = files.findIndex(f => samePath(f.full_path, filePath))
         if (idx >= 0) dispatch({ type: 'SELECT_FILE', payload: idx })
         if (cfg) {
           const updated = { ...cfg, src: dir }

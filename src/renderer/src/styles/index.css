@@ -1417,3 +1417,28 @@ body{
 .serif{ font-family: var(--serif); font-style: italic; }
 .mono{ font-family: var(--mono); }
 .hr{ height:1px; background: var(--line-1); margin: 14px 0; }
+
+/* ── Books reader ─────────────────────────────────────────────── */
+.book-reader{
+  /* Bottom inset clears the dock so it never covers the last lines. */
+  position: absolute; inset: 24px 24px 96px 24px;
+  border: 1px solid var(--line-2);
+  box-shadow: 0 30px 80px rgba(0,0,0,0.85);
+  overflow: hidden;
+}
+.book-host{ position: absolute; inset: 0; }
+/* Click strips at the page edges turn pages; the middle stays free for
+   selecting text and following links. */
+.book-edge{ position: absolute; top: 0; bottom: 0; width: 12%; cursor: pointer; z-index: 2; }
+.book-edge.left{ left: 0; }
+.book-edge.right{ right: 0; }
+.book-edge:hover{ background: linear-gradient(90deg, rgba(255,255,255,0.04), transparent); }
+.book-edge.right:hover{ background: linear-gradient(270deg, rgba(255,255,255,0.04), transparent); }
+.book-error{
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 40px;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+  color: var(--wine-3);
+  background: var(--ink-1);
+}

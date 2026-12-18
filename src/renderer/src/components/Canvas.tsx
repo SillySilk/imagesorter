@@ -5,6 +5,8 @@ import {
   IcZoomIn, IcZoomOut, IcFit, IcFull, IcFolder, IcCopy, IcCropSelect
 } from './Icons'
 import CinemaPlayer from './utilities/CinemaPlayer'
+import BookReader from './books/BookReader'
+import { saveBookSettings } from '../books/settings'
 import { useActionRouter } from '../hooks/useActionRouter'
 import { useFileActions } from '../hooks/useFileActions'
 import { useLoadFolder } from '../hooks/useLoadFolder'
@@ -38,7 +40,11 @@ export default function Canvas() {
 
   const currentFile = files[currentIndex] || null
   const isVideo = currentFile?.type === 'video' && config?.utilities?.cinema?.auto_switch
-  const imageUrl = currentFile ? `aperture://${encodeURIComponent(currentFile.full_path)}` : null
+  const isBook = currentFile?.type === 'book'
+  // Books always show (not tied to the cinema auto_switch setting): the live
+  // reader in the Books tab, otherwise the book's cover.
+  const isReading = isBook && state.railTab === 'books' && !!config
+  const imageUrl = currentFile && !isBook ? `aperture://${encodeURIComponent(currentFile.full_path)}` : null
 
   // Fit scale = largest scale (capped at 100%) that shows the whole image in
   // the frame. effectiveScale is the real on-screen scale: fit scale in fit
@@ -74,7 +80,7 @@ export default function Canvas() {
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [currentFile?.full_path, isVideo])
+  }, [currentFile?.full_path, isVideo, isReading])
 
   // Preload the next image off-screen and only swap the visible frame once it
   // has decoded. The previous frame stays on screen until then (no dark flash).
@@ -345,6 +351,20 @@ export default function Canvas() {
 
       {isVideo && currentFile ? (
         <CinemaPlayer file={currentFile} />
+      ) : isReading && currentFile && config ? (
+        <BookReader
+          file={currentFile}
+          settings={config.utilities.books}
+          onSettings={next => saveBookSettings(config, next, dispatch)}
+          forwardTarget={containerRef.current}
+        />
+      ) : isBook ? (
+        <div className="image-frame" ref={imageFrameRef}>
+          <div className="placeholder" style={{ cursor: 'pointer' }} onClick={() => dispatch({ type: 'SET_RAIL_TAB', payload: 'books' })}>
+            <div>Open the Books tab to read</div>
+            <div style={{ fontSize: 9, opacity: 0.6 }}>{currentFile?.filename}</div>
+          </div>
+        </div>
       ) : (
         <div
           className="image-frame"
@@ -440,7 +460,7 @@ export default function Canvas() {
         </div>
         <button className="dock-btn" title="Fit to Page" onClick={() => handleDock('fit')}><IcFit /></button>
         <div className="dock-divider"></div>
-        <button className="dock-btn" title="Copy Image" onClick={handleCopyImage} disabled={!currentFile}><IcCopy /></button>
+        <button className="dock-btn" title="Copy Image" onClick={handleCopyImage} disabled={!currentFile || isBook}><IcCopy /></button>
         <button
           className={`dock-btn${selectionMode ? ' active' : ''}`}
           title={selectionMode ? 'Cancel Selection (Esc)' : 'Copy Region — draw an area to copy'}
@@ -450,7 +470,7 @@ export default function Canvas() {
             selectionRectRef.current = null
             setSelectionRect(null)
           }}
-          disabled={!currentFile}
+          disabled={!currentFile || isBook}
         >
           <IcCropSelect />
         </button>

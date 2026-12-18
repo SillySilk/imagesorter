@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useApp } from '../context/AppContext'
+import { samePath } from '../utils/paths'
 
 function getDirFromPath(filePath: string): string {
   const lastSlash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
@@ -32,7 +33,7 @@ export function useLoadFile() {
       }
 
       dispatch({ type: 'SET_FILES', payload: files })
-      const idx = files.findIndex(f => f.full_path.toLowerCase() === filePath.toLowerCase())
+      const idx = files.findIndex(f => samePath(f.full_path, filePath))
       if (idx >= 0) dispatch({ type: 'SELECT_FILE', payload: idx })
     } finally {
       dispatch({ type: 'SET_LOADING', payload: false })
