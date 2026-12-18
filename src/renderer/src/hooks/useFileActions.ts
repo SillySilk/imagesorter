@@ -42,12 +42,12 @@ export function useFileActions() {
   /** An open book may still be waiting out its 500 ms position save; write it
    *  under the current path before the file moves, so followBook carries it. */
   const flushBook = async (file: FileInfo): Promise<void> => {
-    if (file.type === 'book') await getActiveReader()?.flush().catch(() => {})
+    if (file.type === 'book') await Promise.resolve(getActiveReader()?.flush()).catch(() => {})
   }
 
   const followBook = (file: FileInfo, from: string, to: string | undefined): void => {
     if (file.type !== 'book' || !to || to === from) return
-    window.api.books.movePosition({ from, to }).catch(() => {})
+    Promise.resolve(window.api.books.movePosition({ from, to })).catch(() => {})
   }
 
   const keep = useCallback(async () => {
