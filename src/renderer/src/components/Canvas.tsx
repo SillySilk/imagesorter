@@ -375,7 +375,7 @@ export default function Canvas() {
         <span className="grow" />
         <span role="status" className="note on">
           {selectionMode
-            ? (mode === 'sort' ? 'Draw a box around the part to keep. Esc cancels.' : 'Draw a box around the part to copy. Esc cancels.')
+            ? (mode === 'sort' ? 'Draw a box around the part to keep. The original is rejected. Esc cancels.' : 'Draw a box around the part to copy. Esc cancels.')
             : cropFeedback ?? (copyFeedback ? 'Copied' : '')}
         </span>
         <span className="count">{currentIndex + 1} of {files.length}</span>
@@ -495,7 +495,7 @@ export default function Canvas() {
             <button className="icon-btn" title="Copy the picture" aria-label="Copy the picture" onClick={handleCopyImage}><IcCopy /></button>
             <button
               className={`icon-btn${selectionMode ? ' on' : ''}`}
-              title={mode === 'sort' ? 'Crop: keep only the part you draw' : 'Copy only the part you draw'}
+              title={mode === 'sort' ? 'Crop: keep the part you draw, reject the original' : 'Copy only the part you draw'}
               aria-label={mode === 'sort' ? 'Crop and keep' : 'Copy part of the picture'}
               aria-pressed={selectionMode}
               onClick={() => {
