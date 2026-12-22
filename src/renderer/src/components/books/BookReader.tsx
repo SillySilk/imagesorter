@@ -17,14 +17,14 @@ interface Props {
 }
 
 export const THEMES: Record<BookSettings['theme'], { bg: string; fg: string; link: string }> = {
-  dark: { bg: '#0d0a0e', fg: '#e8e1d6', link: '#d79aa6' },
+  dark: { bg: '#10161d', fg: '#e8e1d6', link: '#ffb27a' },
   sepia: { bg: '#f4ecd8', fg: '#3b2f22', link: '#8a3b12' },
-  light: { bg: '#ffffff', fg: '#1a1a1a', link: '#7a1f33' }
+  light: { bg: '#ffffff', fg: '#1a1a1a', link: '#a32a1b' }
 }
 
 const FONTS: Record<BookSettings['font'], string> = {
-  serif: "'Cormorant Garamond', Georgia, 'Times New Roman', serif",
-  sans: "Inter, 'Segoe UI', Arial, sans-serif"
+  serif: "Georgia, 'Times New Roman', serif",
+  sans: "'Segoe UI', Arial, sans-serif"
 }
 
 function bookCss(s: BookSettings): string {
@@ -211,7 +211,7 @@ export default function BookReader({ file, settings, onSettings, forwardTarget }
         </>
       )}
       {error && (
-        <div className="book-error">Couldn't open this book: {error}</div>
+        <div className="book-error">This book can't be opened. {error}</div>
       )}
     </div>
   )

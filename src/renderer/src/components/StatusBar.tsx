@@ -1,35 +1,39 @@
 import React from 'react'
 import { useApp } from '../context/AppContext'
+import { useFileActions } from '../hooks/useFileActions'
+import { actionLabel } from '../utils/actions'
+import { IcUndo } from './Icons'
+
+const UNDO_WORD = { keep: 'keep', reject: 'reject', delete: 'delete' } as const
 
 export default function StatusBar() {
   const { state } = useApp()
+  const { undo } = useFileActions()
   const { mode, config, files, sessionStats, undoEntry } = state
-
-  const srcName = config?.src ? config.src : '—'
-  const keepName = config?.keep ? config.keep : '—'
+  const settings = config?.[`${mode}_settings`]
+  const touched = sessionStats.kept + sessionStats.rejected + sessionStats.deleted > 0
 
   return (
-    <div className="statusbar">
-      <span className={`pip ${files.length > 0 ? 'live' : ''}`}>
-        {mode === 'sort' ? 'CULL MODE' : 'VIEW MODE'}
-      </span>
-      <span>SRC <span style={{ color: 'var(--silver-2)' }}>{srcName}</span></span>
-      <span>KEEP <span style={{ color: 'var(--silver-2)' }}>{keepName}</span></span>
-      {(files.length > 0 || sessionStats.kept > 0 || sessionStats.rejected > 0 || sessionStats.deleted > 0) && (
-        <>
-          <span style={{ color: '#98c486' }}>✓ {sessionStats.kept}</span>
-          <span style={{ color: 'var(--wine-3)' }}>✕ {sessionStats.rejected}</span>
-          <span style={{ color: 'var(--silver-4)' }}>🗑 {sessionStats.deleted}</span>
-        </>
-      )}
-      {undoEntry && (
-        <span style={{ color: 'var(--silver-4)' }} title={`Ctrl+Z restores ${undoEntry.file.filename}`}>
-          ⟲ UNDO READY
+    <footer className="statusbar">
+      {config?.src && files.length > 0 && <span className="path" title={config.src}>{config.src}</span>}
+      <span className="grow" />
+      {files.length > 0 && settings && (
+        <span className="hints">
+          Click: <b>{actionLabel(settings.button_mappings.left_click)}</b>
+          <span className="gap" />
+          Right-click: <b>{actionLabel(settings.button_mappings.right_click)}</b>
         </span>
       )}
-      <span className="grow"></span>
-      <span className="pip ok">{config ? 'SETTINGS OK' : 'LOADING'}</span>
-      <span>v{state.version}</span>
-    </div>
+      {touched && (
+        <span role="status">
+          Kept {sessionStats.kept}, rejected {sessionStats.rejected}, deleted {sessionStats.deleted}
+        </span>
+      )}
+      {undoEntry && (
+        <button className="btn small" title={`Puts ${undoEntry.file.filename} back (Ctrl+Z)`} onClick={() => undo()}>
+          <IcUndo /> Undo {UNDO_WORD[undoEntry.kind]}
+        </button>
+      )}
+    </footer>
   )
 }

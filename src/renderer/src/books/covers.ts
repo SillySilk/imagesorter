@@ -66,23 +66,17 @@ export function drawTitleCard(title: string, author: string): HTMLCanvasElement 
   c.width = 1000
   c.height = 1500
   const ctx = c.getContext('2d')!
-  const g = ctx.createLinearGradient(0, 0, 0, c.height)
-  g.addColorStop(0, '#2a0f18')
-  g.addColorStop(1, '#0c080d')
-  ctx.fillStyle = g
+  ctx.fillStyle = '#1a3453'
   ctx.fillRect(0, 0, c.width, c.height)
-  ctx.strokeStyle = 'rgba(232,217,184,0.35)'
-  ctx.lineWidth = 3
-  ctx.strokeRect(60, 60, c.width - 120, c.height - 120)
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#e8d9b8'
-  ctx.font = "600 92px 'Cormorant Garamond', Georgia, serif"
+  ctx.fillStyle = '#fff3e2'
+  ctx.font = "700 88px 'Averia Serif Libre', Georgia, serif"
   const lines = wrap(ctx, title, 760).slice(0, 6)
   let y = 620 - (lines.length - 1) * 55
   for (const l of lines) { ctx.fillText(l, c.width / 2, y); y += 110 }
   if (author) {
-    ctx.fillStyle = '#b6b4b0'
-    ctx.font = "italic 52px 'Cormorant Garamond', Georgia, serif"
+    ctx.fillStyle = '#c3cedb'
+    ctx.font = "500 48px Figtree, 'Segoe UI', sans-serif"
     ctx.fillText(author, c.width / 2, y + 60, 760)
   }
   return c

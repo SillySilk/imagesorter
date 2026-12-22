@@ -23,8 +23,7 @@ const config = {
   src: 'D:\\lib', keep: 'D:\\lib\\Keep', reject: 'D:\\lib\\Rejected', app_mode: 'view',
   sort_settings: modeSettings, view_settings: modeSettings,
   options: { confirm_delete: true, file_types: ['jpg'], recursive_loading: false, overwrite_existing: true, show_books: true },
-  appearance: { theme: 'burgundy', accent: '#a82d44', density: 'comfortable' },
-  utilities: { cinema: { auto_switch: true }, convert: {}, upscale: {}, books: {} }
+  utilities: { convert: {}, books: {} }
 }
 
 let api: Record<string, any>

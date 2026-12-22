@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Field, Toggle, Seg } from '../forms/Field'
-import { formatBytes } from '../../../utils/formatters'
+import { formatBytes, plural } from '../../../utils/formatters'
 import type { Config } from '../../../../../main/config'
 
 const FILE_TYPE_OPTIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'tiff', 'bmp', 'heic', 'psd', 'psb', 'raw', 'cr2', 'nef', 'arw', 'dng']
@@ -43,22 +43,16 @@ function TrashControl() {
   }, [info, refresh])
 
   return (
-    <Field label="Aperture Trash" desc="Where the Delete key sends files. Ctrl+Z restores the most recent one; nothing is removed automatically.">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--silver-3)', minWidth: 120 }}>
-          {info === null
-            ? 'reading…'
-            : info.count === 0
-              ? 'empty'
-              : `${info.count} file${info.count === 1 ? '' : 's'} · ${formatBytes(info.bytes)}`}
+    <Field label="Trash" desc="The Delete key puts files here. Nothing leaves until you empty it.">
+      <div className="row">
+        <span className="grow">
+          {info === null ? 'Checking' : info.count === 0 ? 'Empty' : `${plural(info.count, 'file')}, ${formatBytes(info.bytes)}`}
         </span>
         <button className="btn" onClick={handleEmpty} disabled={busy || !info || info.count === 0}>
-          {busy ? 'Emptying…' : 'Empty Trash'}
+          {busy ? 'Emptying' : 'Empty the trash'}
         </button>
       </div>
-      {note && (
-        <div style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--text-mute)', marginTop: 5 }}>{note}</div>
-      )}
+      {note && <p className="quiet" role="status">{note}</p>}
     </Field>
   )
 }
@@ -83,75 +77,58 @@ export default function GeneralTab({ draft, onChange }: Props) {
     onChange({ options: { ...draft.options, file_types: next } })
   }
 
-  return (
-    <div>
-      <div className="section-title">General <em>settings</em></div>
-      <div className="section-sub">Library · Source & destination paths</div>
-
-      <Field label="Source Folder" desc="Folder to scan for images">
-        <div className="input-with-btn">
-          <input className="input" value={draft.src} onChange={e => onChange({ src: e.target.value })} placeholder="/path/to/source" />
-          <button className="btn" onClick={browseSrc}>Browse</button>
-        </div>
-      </Field>
-
-      <Field label="Keep Folder" desc="Where kept images are moved">
-        <div className="input-with-btn">
-          <input className="input" value={draft.keep} onChange={e => onChange({ keep: e.target.value })} placeholder="/path/to/keep" />
-          <button className="btn" onClick={browseKeep}>Browse</button>
-        </div>
-      </Field>
-
-      <Field label="Reject Folder" desc="Where rejected images go (empty = delete)">
-        <div className="input-with-btn">
-          <input className="input" value={draft.reject || ''} onChange={e => onChange({ reject: e.target.value })} placeholder="empty = files are deleted" />
-          <button className="btn" onClick={browseReject}>Browse</button>
-        </div>
-      </Field>
-
-      <Field label="Default App Mode">
-        <Seg
-          options={[{ value: 'sort', label: 'Sort' }, { value: 'view', label: 'View' }, { value: 'last', label: 'Last Used' }]}
-          value={draft.app_mode}
-          onChange={v => onChange({ app_mode: v as Config['app_mode'] })}
-        />
-      </Field>
-
-      <Field label="Recursive Loading" desc="Include subfolders when scanning">
-        <Toggle value={draft.options.recursive_loading} onChange={v => onChange({ options: { ...draft.options, recursive_loading: v } })} />
-      </Field>
-
-      <Field label="Show books & PDFs in folders" desc="EPUB, PDF and other ebooks appear in the queue as covers. Off hides them while culling; opening a book directly still works.">
-        <Toggle value={draft.options.show_books} onChange={v => onChange({ options: { ...draft.options, show_books: v } })} />
-      </Field>
-
-      <Field label="File Types" desc="Extensions to include when scanning">
-        <div className="chipset">
-          {FILE_TYPE_OPTIONS.map(ext => (
-            <span
-              key={ext}
-              className={`chip-tag${draft.options.file_types?.includes(ext) ? ' on' : ''}`}
-              onClick={() => toggleFileType(ext)}
-            >
-              {ext}
-            </span>
-          ))}
-        </div>
-      </Field>
-
-      <Field label="Auto-advance" desc="Go to next image after keep or reject">
-        <Toggle value={draft.options.auto_advance} onChange={v => onChange({ options: { ...draft.options, auto_advance: v } })} />
-      </Field>
-
-      <Field label="Confirm Before Delete" desc="Ask first on 'Delete Permanently'. The Delete key is unaffected — it moves files to Aperture's trash and never prompts.">
-        <Toggle value={draft.options.confirm_delete} onChange={v => onChange({ options: { ...draft.options, confirm_delete: v } })} />
-      </Field>
-
-      <Field label="Replace Same-Named Files" desc="Overwrite when a file of the same name exists at the destination (off = keep both, appends _1, _2…)">
-        <Toggle value={draft.options.overwrite_existing} onChange={v => onChange({ options: { ...draft.options, overwrite_existing: v } })} />
-      </Field>
-
-      <TrashControl />
+  const folder = (value: string, set: (v: string) => void, browse: () => void, label: string) => (
+    <div className="row">
+      <input className="input grow" value={value} aria-label={label} spellCheck={false} onChange={e => set(e.target.value)} />
+      <button className="btn" onClick={browse}>Browse</button>
     </div>
+  )
+  const option = (key: 'recursive_loading' | 'show_books' | 'confirm_delete' | 'overwrite_existing', label: string, desc: string) => (
+    <Field label={label} desc={desc} id={key}>
+      <Toggle value={draft.options[key]} onChange={v => onChange({ options: { ...draft.options, [key]: v } })} labelledBy={key} />
+    </Field>
+  )
+
+  return (
+    <>
+      <section>
+        <h3>Folders</h3>
+        <Field label="Pictures">{folder(draft.src, v => onChange({ src: v }), browseSrc, 'Pictures folder')}</Field>
+        <Field label="Kept files" desc="Left empty, Keep skips past files without moving them.">
+          {folder(draft.keep, v => onChange({ keep: v }), browseKeep, 'Kept files folder')}
+        </Field>
+        <Field label="Rejected files" desc="Left empty, they go in a Rejected folder beside the originals.">
+          {folder(draft.reject || '', v => onChange({ reject: v }), browseReject, 'Rejected files folder')}
+        </Field>
+        {option('overwrite_existing', 'Replace files with the same name', 'Applies to kept and rejected files. Off keeps both and adds a number.')}
+      </section>
+
+      <section>
+        <h3>What to show</h3>
+        <Field label="Start in">
+          <Seg
+            options={[{ value: 'view', label: 'View' }, { value: 'sort', label: 'Sort' }]}
+            value={draft.app_mode === 'sort' ? 'sort' : 'view'}
+            onChange={v => onChange({ app_mode: v as Config['app_mode'] })}
+          />
+        </Field>
+        {option('recursive_loading', 'Include subfolders', 'Used the next time a folder is opened.')}
+        {option('show_books', 'Include books and PDFs', 'You can still open a single book when this is off.')}
+        <Field label="Picture types">
+          <div className="chips">
+            {FILE_TYPE_OPTIONS.map(ext => {
+              const on = !!draft.options.file_types?.includes(ext)
+              return <button key={ext} className={on ? 'on' : ''} aria-pressed={on} onClick={() => toggleFileType(ext)}>{ext}</button>
+            })}
+          </div>
+        </Field>
+      </section>
+
+      <section>
+        <h3>Deleting</h3>
+        <TrashControl />
+        {option('confirm_delete', 'Ask before deleting for good', 'Delete Permanently skips the trash. The Delete key never asks, because you can undo it.')}
+      </section>
+    </>
   )
 }

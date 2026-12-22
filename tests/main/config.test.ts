@@ -59,8 +59,8 @@ describe('migrate — schema 9 removals', () => {
     expect((out.utilities as { convert: Record<string, unknown> }).convert).not.toHaveProperty('color_space')
   })
 
-  it('stamps schema_version 10', () => {
-    expect(migrate(v8Config()).schema_version).toBe(10)
+  it('stamps schema_version 11', () => {
+    expect(migrate(v8Config()).schema_version).toBe(11)
   })
 
   it('lowercases a capitalised convert format', () => {
@@ -86,22 +86,31 @@ describe('migrate — preserves real user settings', () => {
     expect(out.options.recursive_loading).toBe(true)
     expect(out.options.file_types).toEqual(['jpg', 'png'])
     expect(out.sort_settings.key_mappings.Space).toBe('random')
-    expect(out.utilities.cinema.auto_switch).toBe(false)
     expect(out.utilities.convert.quality).toBe(80)
     expect(out.utilities.convert.strip_metadata).toBe(true)
   })
 
   it('fills in sections the saved config never had', () => {
     const raw = v8Config()
-    delete raw.appearance
-    expect(migrate(raw).appearance.theme).toBe(DEFAULT_CONFIG.appearance.theme)
+    delete (raw.utilities as Record<string, unknown>).convert
+    expect(migrate(raw).utilities.convert).toEqual(DEFAULT_CONFIG.utilities.convert)
+  })
+})
+
+describe('migrate — schema 11 removals', () => {
+  it('drops the retired look and the settings that did nothing', () => {
+    const out = migrate(v8Config()) as unknown as { options: object; utilities: object }
+    expect(out).not.toHaveProperty('appearance')
+    expect(out.utilities).not.toHaveProperty('cinema')
+    expect(out.utilities).not.toHaveProperty('upscale')
+    expect(out.options).not.toHaveProperty('auto_advance')
   })
 })
 
 describe('migrate — older schemas', () => {
-  it('upgrades a v1 config (no sort_settings) to schema 10 with defaults', () => {
+  it('upgrades a v1 config (no sort_settings) to schema 11 with defaults', () => {
     const out = migrate({ src: 'C:\\Old', keep: 'C:\\Old\\Keep' })
-    expect(out.schema_version).toBe(10)
+    expect(out.schema_version).toBe(11)
     expect(out.src).toBe('C:\\Old')
     expect(out.keep).toBe('C:\\Old\\Keep')
     expect(out.sort_settings.button_mappings.left_click).toBe('keep')
@@ -185,7 +194,7 @@ describe('migrate — schema 10 books', () => {
     expect(out.utilities.books).toEqual({
       theme: 'dark', font: 'serif', font_size: 100, line_height: 1.5, margin: 48, spread: 'auto', fit: 'page'
     })
-    expect(out.schema_version).toBe(10)
+    expect(out.schema_version).toBe(11)
   })
 
   it('migrate keeps a saved show_books=false', () => {

@@ -9,7 +9,7 @@ The default-app registration silently failed because it was being applied from t
 
 ## Directory Structure
 
-Everything lives in **`C:\AI\Aperture`** — source code, build tooling, git repo, AND the runnable app. There is no separate deploy folder.
+Everything lives in **`C:\AI\Apps\Aperture`** — source code, build tooling, git repo, AND the runnable app. There is no separate deploy folder.
 
 | Path | Purpose |
 |------|---------|
@@ -32,10 +32,19 @@ The user launches the root `Aperture.exe`. The Electron exe cannot live in the r
 
 Key source paths:
 - `src/renderer/src/components/` — UI components
-- `src/renderer/src/styles/index.css` — all styles
+- `src/renderer/src/styles/index.css` — all styles (no inline ones, except values that change while running)
 - `src/renderer/src/context/AppContext.tsx` — global state
 - `src/main/` — Electron main process
 - `tests/` — Vitest suite (see Testing below)
+
+## The Look
+
+The Painted world look shared by the user's apps; its rules are in `C:\AI\Apps\DESIGN.md`. There is one look, no themes. What is particular to Aperture:
+
+- Pictures sit on a neutral ground (`--stage`), not night blue, so the app never tints how their colours read.
+- The painting (`assets/observatory.webp`) shows only when no file is open. Fonts are bundled; nothing loads from the internet, and the CSP no longer allows it.
+- `resources/icon.ico` is the painting at 128 and 256 px and a drawn shutter at 64 px and below. The root `Aperture.exe` embeds it too, so rebuild that stub (see `launcher.cs`) when the icon changes.
+- `Canvas` must return the same root `<div ref={containerRef}>` for the opening screen and the picture view: `useActionRouter` attaches its listeners to that element once. `tests/renderer/canvas.test.tsx` guards it.
 
 ## Destructive Actions & Undo
 
@@ -53,13 +62,13 @@ All file actions have exactly one implementation: **`src/renderer/src/hooks/useF
 
 ## Thumbnail Grid — Two Traps
 
-`Inspector.tsx`'s thumbnail cache is keyed by **`full_path`, never by index**, and resets only on **`filesToken`** (bumped by `SET_FILES` alone).
+`QueueGrid.tsx`'s thumbnail cache is keyed by **`full_path`, never by index**, and resets only on **`filesToken`** (bumped by `SET_FILES` alone).
 
 Both rules exist because of real bugs. Index keys shift every later thumbnail onto its neighbour's image the moment a file is culled. And keying the reset on the `files` array means every keep/reject/delete — which returns a new array — re-decodes the entire folder. If you touch this loader, keep the ref and the state cleared together; clearing only the state blanks the grid permanently on F5.
 
 ## Books (EPUB, PDF, MOBI, AZW3, FB2, CBZ)
 
-The third rail tab. Design: `docs/superpowers/specs/2026-12-17-books-reader-design.md`.
+The Books tab. Design: `docs/superpowers/specs/2026-12-17-books-reader-design.md`.
 
 - **Engine:** foliate-js, vendored unbundled at `src/renderer/public/foliate/` (upstream commit `78914aef`, MIT; licences in `THIRD_PARTY_NOTICES.md`). Its PDF.js is the **legacy** build of pdfjs-dist 5.5.207 — the modern build calls `Uint8Array.prototype.toHex`, which Electron 33's Chromium lacks ("hashOriginal.toHex is not a function"). Upgrade Electron before swapping back.
 - **Book content is untrusted.** `index.html`'s CSP has an explicit `script-src 'self'`, which blocks every script inside a book (inline, external, handlers). Don't loosen it; the dev server gets `'unsafe-inline'` only through the `dev-csp` plugin in `electron.vite.config.ts`.
@@ -74,7 +83,7 @@ The third rail tab. Design: `docs/superpowers/specs/2026-12-17-books-reader-desi
 
 | File | Covers |
 |---|---|
-| `tests/main/config.test.ts` | Schema-9 migration, `validate` |
+| `tests/main/config.test.ts` | Schema migrations, `validate` |
 | `tests/main/fileOps.test.ts` | `resolveConflict` / `movePath` / `moveFile`, against real temp dirs |
 | `tests/main/trash.test.ts` | Trash → restore round trip, Electron `app` mocked |
 | `tests/renderer/reducer.test.ts` | Undo, session counters, `REMOVE_FILE` advance semantics |
@@ -85,6 +94,8 @@ The third rail tab. Design: `docs/superpowers/specs/2026-12-17-books-reader-desi
 | `tests/main/coverCache.test.ts` | Cover cache keys and invalidation |
 | `tests/renderer/actionRouter.test.tsx` | Reader keys/wheel in Books; culling unchanged elsewhere |
 | `tests/renderer/queueGrid.test.tsx` | Thumbnails survive a tab switch; new folder refetches |
+| `tests/renderer/canvas.test.tsx` | Mouse works after the opening screen; unreadable pictures say so |
+| `tests/renderer/formatters.test.ts` | Key names, last path part, plurals |
 | `tests/renderer/covers.test.ts` | Cover generation: cache hit, title-card fallback, failure |
 | `tests/renderer/bookSanitize.test.ts` | Book-text URL rewrite (keeps `blob:file:` working) |
 

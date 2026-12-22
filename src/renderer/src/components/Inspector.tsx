@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react'
 import { useApp } from '../context/AppContext'
-import { formatBytes, formatDate } from '../utils/formatters'
+import { formatBytes, lastPart } from '../utils/formatters'
 import QueueGrid from './QueueGrid'
 
 interface Metadata {
@@ -14,7 +14,7 @@ interface Metadata {
 
 export default function Inspector() {
   const { state, dispatch } = useApp()
-  const { files, currentIndex, dispositions, config, filesToken } = state
+  const { files, currentIndex, config } = state
   const currentFile = files[currentIndex] || null
 
   const [meta, setMeta] = useState<Metadata | null>(null)
@@ -56,80 +56,59 @@ export default function Inspector() {
     ctx.clearRect(0, 0, w, h)
     const max = Math.max(1, ...histogram.map(v => Math.log1p(v)))
     const barW = w / 256
-    const grad = ctx.createLinearGradient(0, 0, w, 0)
-    grad.addColorStop(0, '#2a0a13')
-    grad.addColorStop(0.5, '#88858a')
-    grad.addColorStop(1, '#f4f2ee')
-    ctx.fillStyle = grad
+    ctx.fillStyle = getComputedStyle(canvas).color
     for (let i = 0; i < 256; i++) {
       const barH = (Math.log1p(histogram[i]) / max) * h
       ctx.fillRect(i * barW, h - barH, barW + 0.5, barH)
     }
   }, [histogram])
 
-  const disposition = currentFile ? dispositions[currentFile.full_path] : null
+  const facts: [string, string][] = meta
+    ? [
+        ...(meta.width ? [['Size', `${meta.width} × ${meta.height}`] as [string, string]] : []),
+        ['File', formatBytes(meta.size)],
+        ['Format', meta.color_space ? `${meta.format}, ${meta.color_space.replace('srgb', 'sRGB')}` : meta.format],
+        ['Created', meta.created]
+      ]
+    : bookInfo && currentFile
+      ? [
+          ['File', formatBytes(bookInfo.size)],
+          ['Format', currentFile.filename.split('.').pop()?.toUpperCase() ?? ''],
+          ['Changed', bookInfo.modified]
+        ]
+      : []
 
   return (
-    <aside className="inspector">
-      <div className="inspector-section">
-        <h4>File <span className="num">{files.length > 0 ? `${currentIndex + 1} / ${files.length}` : '—'}</span></h4>
-        {currentFile ? (
-          <>
-            <div className="kv"><span className="k">name</span><span className="v" style={{ fontSize: 10 }}>{currentFile.filename}</span></div>
-            {bookInfo && <>
-              <div className="kv"><span className="k">size</span><span className="v">{formatBytes(bookInfo.size)}</span></div>
-              <div className="kv"><span className="k">format</span><span className="v">{currentFile.filename.split('.').pop()?.toUpperCase()}</span></div>
-              <div className="kv"><span className="k">modified</span><span className="v">{formatDate(bookInfo.modified)}</span></div>
-            </>}
-            {meta && <>
-              <div className="kv"><span className="k">size</span><span className="v">{formatBytes(meta.size)}</span></div>
-              <div className="kv"><span className="k">dim</span><span className="v">{meta.width} × {meta.height}</span></div>
-              <div className="kv"><span className="k">format</span><span className="v">{meta.format}{meta.color_space ? ` · ${meta.color_space}` : ''}</span></div>
-              <div className="kv"><span className="k">created</span><span className="v">{formatDate(meta.created)}</span></div>
-            </>}
-          </>
-        ) : (
-          <div style={{ color: 'var(--text-mute)', fontFamily: 'var(--mono)', fontSize: 10 }}>no file loaded</div>
-        )}
-      </div>
+    <aside className="panel">
+      {facts.length > 0 && (
+        <section>
+          <h2>Details</h2>
+          <dl className="facts">
+            {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          </dl>
+        </section>
+      )}
 
-      {!isBook && <div className="inspector-section">
-        <h4>Exposure</h4>
-        <div className="histo">
-          {histogram
-            ? <canvas ref={histoRef} width={248} height={56} style={{ width: '100%', height: '100%' }} />
-            : <div style={{ width: '100%', height: '100%', background: 'linear-gradient(90deg, #2a0a13 0%, #8a1f33 50%, #e8d9b8 92%, #fff 100%)', opacity: 0.3 }} />
-          }
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--text-mute)', letterSpacing: '0.18em' }}>
-          <span>0</span><span>64</span><span>128</span><span>192</span><span>255</span>
-        </div>
-      </div>}
+      {currentFile?.type === 'image' && histogram?.some(v => v > 0) && (
+        <section>
+          <h2>Dark to light</h2>
+          <canvas ref={histoRef} className="histo" width={616} height={112} aria-label="How much of the picture is dark, middling and light" />
+        </section>
+      )}
 
-      <div className="inspector-section">
-        <h4>Disposition</h4>
-        <div className="kv">
-          <span className="k">dest</span>
-          <span className="v serif">{config?.keep ? config.keep.split(/[\\/]/).pop() : '—'}</span>
+      <section>
+        <h2>Kept files go to</h2>
+        <div className="keep-row">
+          {config?.keep
+            ? <span className="path" title={config.keep}>{lastPart(config.keep)}</span>
+            : <span className="quiet">Nowhere yet. Keep skips past them.</span>}
+          <button className="btn small" onClick={() => dispatch({ type: 'OPEN_SETTINGS' })}>
+            {config?.keep ? 'Change' : 'Choose'}
+          </button>
         </div>
-        <div className="kv">
-          <span className="k">action</span>
-          <span className="v" style={{
-            color: disposition === 'kept' ? '#98c486'
-              : disposition === 'rejected' ? 'var(--wine-3)'
-              : 'var(--text-3)'
-          }}>
-            {disposition === 'kept' ? 'KEPT'
-              : disposition === 'rejected' ? 'REJECTED'
-              : disposition === 'skipped' ? 'SKIPPED'
-              : '—'}
-          </span>
-        </div>
-        <div className="kv"><span className="k">tags</span><span className="v">—</span></div>
-      </div>
+      </section>
 
       <QueueGrid />
-
     </aside>
   )
 }

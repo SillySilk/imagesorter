@@ -1,8 +1,8 @@
 import React, { useRef, useCallback, useState, useEffect } from 'react'
 import { useApp } from '../context/AppContext'
 import {
-  IcAperture, IcPrev, IcNext, IcCheck, IcX, IcShuffle, IcStar,
-  IcZoomIn, IcZoomOut, IcFit, IcFull, IcFolder, IcCopy, IcCropSelect
+  IcPrev, IcNext, IcCheck, IcX, IcShuffle, IcZoomIn, IcZoomOut,
+  IcFull, IcFolder, IcFile, IcCopy, IcCropSelect
 } from './Icons'
 import CinemaPlayer from './utilities/CinemaPlayer'
 import BookReader from './books/BookReader'
@@ -11,6 +11,9 @@ import { ensureCover } from '../books/covers'
 import { useActionRouter } from '../hooks/useActionRouter'
 import { useFileActions } from '../hooks/useFileActions'
 import { useLoadFolder } from '../hooks/useLoadFolder'
+import { useLoadFile } from '../hooks/useLoadFile'
+import { lastPart } from '../utils/formatters'
+import observatory from '../assets/observatory.webp'
 
 export default function Canvas() {
   const { state, dispatch } = useApp()
@@ -26,6 +29,7 @@ export default function Canvas() {
   // crop flow and the native context menu all record undo and session counts.
   const { keep, reject, deletePermanent } = useFileActions()
   const { loadFolder } = useLoadFolder()
+  const { loadFile } = useLoadFile()
 
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
@@ -38,12 +42,13 @@ export default function Canvas() {
   // navigation never flashes the dark frame.
   const [displayedUrl, setDisplayedUrl] = useState<string | null>(null)
   const pendingUrlRef = useRef<string | null>(null)
+  /** The picture that wouldn't decode (corrupt, or a format like camera RAW). */
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
 
   const currentFile = files[currentIndex] || null
-  const isVideo = currentFile?.type === 'video' && config?.utilities?.cinema?.auto_switch
+  const isVideo = currentFile?.type === 'video'
   const isBook = currentFile?.type === 'book'
-  // Books always show (not tied to the cinema auto_switch setting): the live
-  // reader in the Books tab, otherwise the book's cover.
+  // The live reader in the Books tab, otherwise the book's cover.
   const isReading = isBook && state.railTab === 'books' && !!config
   const imageUrl = currentFile && !isBook ? `aperture://${encodeURIComponent(currentFile.full_path)}` : null
 
@@ -114,10 +119,10 @@ export default function Canvas() {
     }
     img.onerror = () => {
       if (pendingUrlRef.current !== imageUrl) return
-      // Couldn't decode (corrupt/unsupported) — show it anyway so the broken
-      // state is visible rather than silently holding the prior image.
+      // Couldn't decode: say so rather than silently holding the prior image.
       setNaturalSize(null)
-      setDisplayedUrl(imageUrl)
+      setDisplayedUrl(null)
+      setFailedUrl(imageUrl)
     }
     img.src = imageUrl
   }, [imageUrl, isVideo])
@@ -251,15 +256,15 @@ export default function Canvas() {
         // Sort mode: the drawn region is the part worth keeping (e.g. training
         // crop). Save it to the keep folder in the original's format, then
         // reject the original — the rest of the frame is discarded.
-        if (!config?.keep) { showCropFeedback('NO KEEP FOLDER SET'); return }
+        if (!config?.keep) { showCropFeedback('Choose a Keep folder in Settings first'); return }
         const result = await window.api.image.saveRegion({
           filePath: cf.full_path, x: cropX, y: cropY, width: cropW, height: cropH, destDir: config.keep
         })
         if (result.ok) {
-          showCropFeedback('CROPPED → KEPT')
+          showCropFeedback('Crop saved to your Keep folder')
           reject()
         } else {
-          showCropFeedback('CROP SAVE FAILED')
+          showCropFeedback('The crop could not be saved')
         }
       } else {
         const result = await window.api.image.copyRegion({
@@ -312,7 +317,6 @@ export default function Canvas() {
       case 'random': dispatch({ type: 'RANDOM' }); break
       case 'zoom_in': dispatch({ type: 'SET_ZOOM', payload: effectiveScale * 1.25 }); break
       case 'zoom_out': dispatch({ type: 'SET_ZOOM', payload: effectiveScale / 1.25 }); break
-      case 'fit': dispatch({ type: 'SET_FIT' }); break
       case 'keep': keep(); break
       case 'reject': reject(); break
     }
@@ -332,40 +336,55 @@ export default function Canvas() {
     else document.exitFullscreen()
   }
 
-  const disposition = currentFile ? state.dispositions[currentFile.full_path] : null
+  // Zoom, copy and crop need a picture that actually opened.
+  const isImage = currentFile?.type === 'image' && failedUrl !== imageUrl
+  const skipped = currentFile ? state.dispositions[currentFile.full_path] === 'skipped' : false
+  const percent = `${Math.round(effectiveScale * 100)}%`
+  const { kept, rejected, deleted } = state.sessionStats
+
+  if (!currentFile) {
+    const done = kept + rejected + deleted > 0
+    const [title, line] = state.isLoading
+      ? ['Opening the folder', '']
+      : done
+        ? ['That was the last one', `Kept ${kept}, rejected ${rejected}, deleted ${deleted}.`]
+        : config?.src
+          ? ['Nothing to show here', `There are no pictures, videos or books in ${lastPart(config.src)}.`]
+          : ['Aperture', 'Look through pictures, videos and books, and keep the good ones.']
+    return (
+      <div className="canvas welcome" ref={containerRef} style={{ backgroundImage: `url(${observatory})` }}>
+        <div className="welcome-card" role="status">
+          <h2>{title}</h2>
+          {line && <p>{line}</p>}
+          {!state.isLoading && (
+            <div className="row">
+              <button className="btn primary big" onClick={() => loadFolder()}><IcFolder /> Open a folder</button>
+              <button className="btn big" onClick={loadFile}><IcFile /> Open one file</button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="canvas" ref={containerRef}>
-      <span className="corner-tr"></span>
-      <span className="corner-bl"></span>
-
-      <div className="sprockets left">{Array(8).fill(0).map((_, i) => <span key={i} />)}</div>
-      <div className="sprockets right">{Array(8).fill(0).map((_, i) => <span key={i} />)}</div>
-
-      <div className="hud hud-tl">
-        <span className="chip wine">{mode === 'sort' ? '◉ SORT' : '◉ VIEW'}</span>
-        {disposition === 'kept' && <span className="chip" style={{ color: '#98c486' }}>KEPT</span>}
-        {disposition === 'rejected' && <span className="chip" style={{ color: 'var(--wine-3)' }}>REJECTED</span>}
-        {selectionMode && <span className="chip" style={{ color: 'var(--sepia)' }}>DRAW AREA</span>}
-        {copyFeedback && <span className="chip" style={{ color: '#98c486' }}>COPIED</span>}
-        {cropFeedback && <span className="chip" style={{ color: '#98c486' }}>⬚ {cropFeedback}</span>}
-      </div>
-      <div className="hud hud-tr">
-        <span className="chip">
-          {files.length > 0 ? `${currentIndex + 1} / ${files.length}` : '— / —'}
+      <div className="caption">
+        <span className="name" title={currentFile.full_path}>{currentFile.filename}</span>
+        {skipped && <span className="note">Skipped</span>}
+        <span className="grow" />
+        <span role="status" className="note on">
+          {selectionMode
+            ? (mode === 'sort' ? 'Draw a box around the part to keep. Esc cancels.' : 'Draw a box around the part to copy. Esc cancels.')
+            : cropFeedback ?? (copyFeedback ? 'Copied' : '')}
         </span>
-        <span className="chip">{fitMode ? `Fit · ${Math.round(effectiveScale * 100)}%` : `${Math.round(effectiveScale * 100)}%`}</span>
-      </div>
-      <div className="hud hud-bl">
-        <span className="chip">{currentFile?.filename || 'no image loaded'}</span>
-      </div>
-      <div className="hud hud-br">
-        {currentFile && <span className="chip" style={{ fontSize: 9 }}>{currentFile.relative_path || '/'}</span>}
+        <span className="count">{currentIndex + 1} of {files.length}</span>
       </div>
 
-      {isVideo && currentFile ? (
+      <div className="stage">
+      {isVideo ? (
         <CinemaPlayer file={currentFile} />
-      ) : isReading && currentFile && config ? (
+      ) : isReading && config ? (
         <BookReader
           file={currentFile}
           settings={config.utilities.books}
@@ -378,7 +397,7 @@ export default function Canvas() {
             {coverUrl
               ? <img src={coverUrl} alt={currentFile?.filename} draggable={false} />
               : coverUrl === null
-                ? <div className="book-cover-none">Couldn't read this book's cover<br /><span>{currentFile?.filename}</span></div>
+                ? <div className="book-cover-none">This book's cover can't be read. Click to try opening it.</div>
                 : null}
           </div>
         </div>
@@ -391,8 +410,6 @@ export default function Canvas() {
           onPointerUp={!selectionMode ? handlePanUp : undefined}
           onPointerCancel={!selectionMode ? handlePanUp : undefined}
           style={imageUrl ? {
-            background: '#06040a',
-            overflow: 'hidden',
             cursor: isPanning ? 'grabbing' : (!selectionMode && isPannable ? 'grab' : 'default')
           } : undefined}
         >
@@ -418,6 +435,14 @@ export default function Canvas() {
                 }}
                 draggable={false}
               />
+              {failedUrl === imageUrl && (
+                <div className="unreadable">
+                  <p>Aperture can't show this file. It may be damaged, or a camera RAW format it doesn't read.</p>
+                  <button className="btn" onClick={() => window.api.shell.openExternal({ filePath: currentFile.full_path })}>
+                    Open in its usual app
+                  </button>
+                </div>
+              )}
               {selectionMode && (
                 <div
                   className="selection-overlay"
@@ -441,58 +466,51 @@ export default function Canvas() {
                 </div>
               )}
             </>
-          ) : (
-            <div
-              className="placeholder"
-              onClick={() => loadFolder()}
-              style={{ cursor: 'pointer' }}
-              title="Click to open a folder"
-            >
-              <IcFolder style={{ width: 48, height: 48, opacity: 0.5 }} />
-              <div>Open a folder</div>
-              <div style={{ fontSize: 9, opacity: 0.6 }}>click here · or use File menu · Ctrl+O</div>
-            </div>
-          )}
+          ) : null}
         </div>
       )}
 
+      </div>
+
       <div className="dock">
-        <button className="dock-btn" title="Previous (←)" onClick={() => handleDock('prev')}><IcPrev /></button>
-        <button className="dock-btn keep" title="Keep" onClick={() => handleDock('keep')}><IcCheck /></button>
-        <button className="dock-btn reject" title="Reject" onClick={() => handleDock('reject')}><IcX /></button>
-        <button className="dock-btn" title="Next (→)" onClick={() => handleDock('next')}><IcNext /></button>
-        <div className="dock-divider"></div>
-        <button className="dock-btn" title="Random" onClick={() => handleDock('random')}><IcShuffle /></button>
-        <button className="dock-btn" title="Rate"><IcStar /></button>
-        <div className="dock-zoom">
-          <button className="dock-zoom-btn" title="Zoom out (−)" onClick={() => handleDock('zoom_out')}><IcZoomOut /></button>
-          <span
-            className="dock-zoom-readout"
-            title={fitMode ? 'Click for 100%' : 'Click to fit'}
-            onClick={() => dispatch(fitMode ? { type: 'SET_ZOOM', payload: 1 } : { type: 'SET_FIT' })}
-          >
-            {fitMode ? `Fit · ${Math.round(effectiveScale * 100)}%` : `${Math.round(effectiveScale * 100)}%`}
-          </span>
-          <button className="dock-zoom-btn" title="Zoom in (+)" onClick={() => handleDock('zoom_in')}><IcZoomIn /></button>
-        </div>
-        <button className="dock-btn" title="Fit to Page" onClick={() => handleDock('fit')}><IcFit /></button>
-        <div className="dock-divider"></div>
-        <button className="dock-btn" title="Copy Image" onClick={handleCopyImage} disabled={!currentFile || isBook}><IcCopy /></button>
-        <button
-          className={`dock-btn${selectionMode ? ' active' : ''}`}
-          title={selectionMode ? 'Cancel Selection (Esc)' : 'Copy Region — draw an area to copy'}
-          onClick={() => {
-            setSelectionMode(v => !v)
-            dragStartRef.current = null
-            selectionRectRef.current = null
-            setSelectionRect(null)
-          }}
-          disabled={!currentFile || isBook}
-        >
-          <IcCropSelect />
-        </button>
-        <div className="dock-divider"></div>
-        <button className="dock-btn" title="Fullscreen" onClick={handleFullscreen}><IcFull /></button>
+        <button className="icon-btn" title="Previous" aria-label="Previous" onClick={() => handleDock('prev')}><IcPrev /></button>
+        <button className="btn" onClick={() => handleDock('reject')}><IcX /> Reject</button>
+        <button className="btn" onClick={() => handleDock('keep')}><IcCheck /> Keep</button>
+        <button className="icon-btn" title="Next" aria-label="Next" onClick={() => handleDock('next')}><IcNext /></button>
+        <i />
+        <button className="icon-btn" title="Jump to a random one" aria-label="Jump to a random one" onClick={() => handleDock('random')}><IcShuffle /></button>
+        {isImage && (
+          <>
+            <i />
+            <button className="icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => handleDock('zoom_out')}><IcZoomOut /></button>
+            <button
+              className="zoom-readout"
+              title={fitMode ? 'Show at full size' : 'Fit to the window'}
+              onClick={() => dispatch(fitMode ? { type: 'SET_ZOOM', payload: 1 } : { type: 'SET_FIT' })}
+            >
+              {fitMode ? `Fit, ${percent}` : percent}
+            </button>
+            <button className="icon-btn" title="Zoom in" aria-label="Zoom in" onClick={() => handleDock('zoom_in')}><IcZoomIn /></button>
+            <i />
+            <button className="icon-btn" title="Copy the picture" aria-label="Copy the picture" onClick={handleCopyImage}><IcCopy /></button>
+            <button
+              className={`icon-btn${selectionMode ? ' on' : ''}`}
+              title={mode === 'sort' ? 'Crop: keep only the part you draw' : 'Copy only the part you draw'}
+              aria-label={mode === 'sort' ? 'Crop and keep' : 'Copy part of the picture'}
+              aria-pressed={selectionMode}
+              onClick={() => {
+                setSelectionMode(v => !v)
+                dragStartRef.current = null
+                selectionRectRef.current = null
+                setSelectionRect(null)
+              }}
+            >
+              <IcCropSelect />
+            </button>
+          </>
+        )}
+        <i />
+        <button className="icon-btn" title="Full screen" aria-label="Full screen" onClick={handleFullscreen}><IcFull /></button>
       </div>
     </div>
   )

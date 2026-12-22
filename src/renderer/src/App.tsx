@@ -1,7 +1,6 @@
-import React, { useCallback } from 'react'
+import React from 'react'
 import { AppProvider, useApp } from './context/AppContext'
 import TitleBar from './components/TitleBar'
-import Rail from './components/Rail'
 import Canvas from './components/Canvas'
 import Inspector from './components/Inspector'
 import UtilitiesPanel from './components/utilities/UtilitiesPanel'
@@ -10,19 +9,20 @@ import StatusBar from './components/StatusBar'
 import PreferencesModal from './components/preferences/PreferencesModal'
 
 function AppShell() {
-  const { state, dispatch } = useApp()
-
-  const openSettings = useCallback((tab?: string) => {
-    dispatch({ type: 'OPEN_SETTINGS', payload: tab })
-  }, [dispatch])
+  const { state } = useApp()
+  // With nothing open there are no facts or thumbnails to show, so the opening
+  // painting gets the whole width.
+  const panel = state.railTab === 'utils' ? <UtilitiesPanel />
+    : state.railTab === 'books' ? <BooksPanel />
+    : state.files.length > 0 ? <Inspector />
+    : null
 
   return (
-    <div className="app grain leather">
+    <div className="app">
       <TitleBar />
-      <Rail onOpenSettings={() => openSettings()} />
-      <div className="main">
+      <div className={`main${panel ? '' : ' no-panel'}`}>
         <Canvas />
-        {state.railTab === 'utils' ? <UtilitiesPanel /> : state.railTab === 'books' ? <BooksPanel /> : <Inspector />}
+        {panel}
       </div>
       <StatusBar />
       <PreferencesModal />

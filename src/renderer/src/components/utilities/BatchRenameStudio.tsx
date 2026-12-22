@@ -1,6 +1,8 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react'
 import { useApp, type FileInfo } from '../../context/AppContext'
-import { IcBack, IcRename } from '../Icons'
+import { Slider, Select } from '../preferences/forms/Field'
+import { ToolHead, Row, ErrorNote, Failures, Busy } from './parts'
+import { plural } from '../../utils/formatters'
 import { buildRenamePlan } from '../../utils/renamePattern'
 
 interface Props {
@@ -20,7 +22,7 @@ const PREVIEW_ROWS = 6
 
 const FORMATS: { v: Format; label: string }[] = [
   { v: 'jpeg', label: 'JPEG' },
-  { v: 'png', label: 'PNG (lossless)' },
+  { v: 'png', label: 'PNG (no quality loss)' },
   { v: 'webp', label: 'WebP' },
   { v: 'avif', label: 'AVIF' },
   { v: 'tiff', label: 'TIFF' }
@@ -28,22 +30,6 @@ const FORMATS: { v: Format; label: string }[] = [
 
 const CONVERT_EXT: Record<Format, string> = {
   jpeg: '.jpg', png: '.png', webp: '.webp', avif: '.avif', tiff: '.tif'
-}
-
-function SubBack({ onBack }: { onBack: () => void }) {
-  return (
-    <button className="sub-back" onClick={onBack}>
-      <IcBack style={{ width: 11, height: 11 }} /> Back to Utilities
-    </button>
-  )
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mono" style={{ fontSize: 9, letterSpacing: '0.22em', color: 'var(--silver-4)', textTransform: 'uppercase', marginBottom: 6 }}>
-      {children}
-    </div>
-  )
 }
 
 const baseName = (p: string): string => p.split(/[\\/]/).pop() ?? p
@@ -202,7 +188,7 @@ export default function BatchRenameStudio({ onBack }: Props) {
       if (appliedEntries.length > 0) {
         setStatus('done')
       } else {
-        setErrorMsg(convertErrors.length > 0 ? 'Every file failed to convert.' : 'Nothing to rename.')
+        setErrorMsg(convertErrors.length > 0 ? 'None of the pictures could be converted.' : 'Nothing to rename.')
         setStatus('error')
       }
     } catch (e: unknown) {
@@ -281,172 +267,96 @@ export default function BatchRenameStudio({ onBack }: Props) {
   const hidden = plan.ok ? plan.pairs.length - previewPairs.length : 0
 
   return (
-    <div className="sub-view">
-      <SubBack onBack={onBack} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-        <div className="util-icon" style={{ width: 28, height: 28, flexShrink: 0 }}>
-          <IcRename style={{ width: 14, height: 14 }} />
-        </div>
-        <h2 className="section-title" style={{ fontSize: 15, margin: 0 }}>Batch <em>Rename</em></h2>
-      </div>
-      <div className="section-sub" style={{ marginBottom: 14 }}>Sequential · # becomes the number</div>
+    <div className="tool">
+      <ToolHead onBack={onBack} title="Rename" />
 
-      {/* Pattern */}
-      <div style={{ marginBottom: 10 }}>
-        <Label>Name Pattern</Label>
+      <Row label="New name">
         <input
           className="input"
           value={pattern}
-          placeholder="e.g. Vacation_###"
+          placeholder="Vacation_###"
+          aria-label="New name"
           spellCheck={false}
           onChange={e => setPattern(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && canRun) handleRename() }}
         />
-        <div style={{ marginTop: 5, fontSize: 9, fontFamily: 'var(--mono)', letterSpacing: '0.06em', color: pattern && !plan.ok ? 'var(--wine-3)' : 'var(--text-mute)' }}>
-          {pattern && !plan.ok
-            ? plan.error
-            : convertTo === 'keep'
-              ? 'Each # is one digit of the counter — img_### → img_001. Extensions stay as they are.'
-              : `Each # is one digit of the counter — img_### → img_001. Images convert to ${CONVERT_EXT[convertTo]}.`}
-        </div>
-      </div>
+        {pattern && !plan.ok
+          ? <p className="trouble">{plan.error}</p>
+          : <p className="quiet">Each # is one digit, so ### counts 001, 002, 003.</p>}
+      </Row>
 
-      {/* Start number */}
-      <div style={{ marginBottom: 10 }}>
-        <Label>Start At</Label>
+      <Row label="Start counting at">
         <input
-          className="input"
+          className="input number"
           type="number"
           min={0}
           step={1}
           value={start}
-          style={{ width: 90 }}
+          aria-label="Start counting at"
           onChange={e => setStart(e.target.value === '' ? NaN : Number(e.target.value))}
         />
-      </div>
+      </Row>
 
-      {/* Convert format */}
-      <div style={{ marginBottom: 10 }}>
-        <Label>Convert To</Label>
-        <div className="select" style={{ width: '100%' }}>
-          <select value={convertTo} onChange={e => setConvertTo(e.target.value as 'keep' | Format)} style={{ width: '100%' }}>
-            <option value="keep">Keep original format</option>
-            {FORMATS.map(({ v, label }) => <option key={v} value={v}>{label}</option>)}
-          </select>
-        </div>
-        <div style={{ marginTop: 5, fontSize: 9, fontFamily: 'var(--mono)', letterSpacing: '0.06em', color: 'var(--text-mute)' }}>
-          {convertTo === 'keep'
-            ? 'Videos and already-matching files just get renamed, no re-encode.'
-            : 'Originals move to Trash after conversion — restore from Preferences → Trash if needed.'}
-        </div>
-        {convertTo !== 'keep' && convertTo !== 'png' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}>
-            <input
-              type="range" min={1} max={100} value={quality}
-              className="slider"
-              style={{ '--p': `${quality}%` } as React.CSSProperties}
-              onChange={e => setQuality(Number(e.target.value))}
-            />
-            <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--silver-3)', minWidth: 26, textAlign: 'right' }}>
-              {quality}
-            </span>
-          </div>
-        )}
-      </div>
+      <Row label="Change the format too">
+        <Select
+          value={convertTo}
+          onChange={v => setConvertTo(v as 'keep' | Format)}
+          options={[{ value: 'keep', label: 'No, only rename' }, ...FORMATS.map(f => ({ value: f.v, label: f.label }))]}
+        />
+        {convertTo !== 'keep' && <p className="quiet">The originals go to Aperture's trash. Videos are only renamed.</p>}
+      </Row>
+      {convertTo !== 'keep' && convertTo !== 'png' && (
+        <Row label="Quality"><Slider min={1} max={100} value={quality} onChange={setQuality} name="Quality" /></Row>
+      )}
 
-      {/* Preview */}
-      <div className="card" style={{ marginBottom: 14 }}>
-        <Label>Preview · {files.length} file{files.length === 1 ? '' : 's'} in queue order</Label>
-        {files.length === 0 ? (
-          <div style={{ fontSize: 10, color: 'var(--text-mute)', fontFamily: 'var(--mono)' }}>No files loaded.</div>
-        ) : !plan.ok ? (
-          <div style={{ fontSize: 10, color: 'var(--text-mute)', fontFamily: 'var(--mono)' }}>Enter a pattern to see the new names.</div>
-        ) : (
-          <>
+      {plan.ok && previewPairs.length > 0 && (
+        <Row label="What changes">
+          <ul className="rename-list">
             {previewPairs.map(p => (
-              <div key={p.src} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)', gap: 6, alignItems: 'center', fontSize: 10, fontFamily: 'var(--mono)', padding: '3px 0', borderBottom: '1px solid var(--line-1)' }}>
-                <span style={{ color: 'var(--silver-4)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={p.oldName}>{p.oldName}</span>
-                <span style={{ color: 'var(--wine-3)' }}>→</span>
-                <span style={{ color: 'var(--silver-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={p.newName}>{p.newName}</span>
-              </div>
+              <li key={p.src}>
+                <span title={p.oldName}>{p.oldName}</span>
+                <b title={p.newName}>{p.newName}</b>
+              </li>
             ))}
-            {hidden > 0 && (
-              <div style={{ fontSize: 9, color: 'var(--text-mute)', fontFamily: 'var(--mono)', marginTop: 5, letterSpacing: '0.06em' }}>
-                … and {hidden} more
-              </div>
-            )}
-          </>
+          </ul>
+          {hidden > 0 && <p className="quiet">and {hidden} more</p>}
+        </Row>
+      )}
+
+      <div className="stack">
+        <button className="btn primary" onClick={handleRename} disabled={!canRun}>
+          {status === 'processing'
+            ? <Busy>{convertTo === 'keep' ? 'Renaming' : 'Renaming and converting'}</Busy>
+            : files.length === 0
+              ? 'Open a folder first'
+              : `Rename ${convertTo === 'keep' ? '' : 'and convert '}${plural(files.length, 'file')}`}
+        </button>
+        {revertable.length > 0 && status !== 'processing' && (
+          <button className="btn" onClick={handleRevert}>Put {plural(revertable.length, 'old name')} back</button>
         )}
       </div>
 
-      {/* Run */}
-      <button
-        className="btn primary"
-        style={{ width: '100%', justifyContent: 'center', padding: '9px 0', fontSize: 12 }}
-        onClick={handleRename}
-        disabled={!canRun}
-      >
-        {status === 'processing'
-          ? <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="upscale-spinner" /> {convertTo === 'keep' ? 'Renaming…' : 'Renaming & converting…'}</span>
-          : convertTo === 'keep'
-            ? `Rename ${files.length} file${files.length === 1 ? '' : 's'}`
-            : `Rename & Convert ${files.length} file${files.length === 1 ? '' : 's'}`}
-      </button>
-
-      {/* Status */}
       {status === 'done' && (
-        <div style={{ marginTop: 10, padding: '8px 10px', background: 'rgba(152,196,134,0.08)', border: '1px solid rgba(152,196,134,0.2)', borderRadius: 3 }}>
-          <div style={{ fontFamily: 'var(--mono)', fontSize: 9, color: '#98c486', textTransform: 'uppercase', letterSpacing: '0.18em' }}>
-            ✓ Renamed {doneCount} file{doneCount === 1 ? '' : 's'}
-          </div>
-          {convertFailed.length > 0 && (
-            <div style={{ marginTop: 6, fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--wine-3)' }}>
-              {convertFailed.length} failed to convert:
-              <div style={{ marginTop: 4, maxHeight: 90, overflowY: 'auto' }}>
-                {convertFailed.map(f => (
-                  <div key={f.filename} style={{ color: 'var(--text-mute)', wordBreak: 'break-all', marginBottom: 2 }}>
-                    <span style={{ color: 'var(--wine-3)' }}>{f.filename}</span> — {f.error}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+        <div className={`note-box${convertFailed.length ? ' bad' : ''}`} role="status">
+          <b>Renamed {plural(doneCount, 'file')}</b>
+          {convertFailed.length > 0 && <p>{convertFailed.length} could not be converted:</p>}
+          <Failures items={convertFailed} />
         </div>
       )}
 
       {status === 'error' && errorMsg && (
-        <div style={{ marginTop: 10, padding: '8px 10px', background: 'rgba(168,45,68,0.08)', border: '1px solid var(--line-wine)', borderRadius: 3 }}>
-          <div style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--wine-3)', textTransform: 'uppercase', letterSpacing: '0.18em', marginBottom: 4 }}>
-            Nothing renamed
-          </div>
-          <div style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--silver-3)' }}>{errorMsg}</div>
+        <ErrorNote title="Nothing renamed">
+          {errorMsg}
           {conflicts.length > 0 && (
-            <div style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--text-mute)', marginTop: 4, wordBreak: 'break-all' }}>
-              {conflicts.slice(0, 5).map(baseName).join(' · ')}{conflicts.length > 5 ? ` · +${conflicts.length - 5}` : ''}
-              <div style={{ marginTop: 3 }}>Change the pattern or start number and try again.</div>
-            </div>
+            <>
+              <br />
+              {conflicts.slice(0, 5).map(baseName).join(', ')}{conflicts.length > 5 ? ` and ${conflicts.length - 5} more` : ''}
+              <br />
+              Change the name or the starting number and try again.
+            </>
           )}
-          {convertFailed.length > 0 && (
-            <div style={{ marginTop: 6, maxHeight: 90, overflowY: 'auto' }}>
-              {convertFailed.map(f => (
-                <div key={f.filename} style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--text-mute)', wordBreak: 'break-all', marginBottom: 2 }}>
-                  <span style={{ color: 'var(--wine-3)' }}>{f.filename}</span> — {f.error}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Revert */}
-      {revertable.length > 0 && status !== 'processing' && (
-        <button
-          className="btn"
-          style={{ width: '100%', justifyContent: 'center', padding: '7px 0', fontSize: 11, marginTop: 8 }}
-          onClick={handleRevert}
-        >
-          Revert last rename ({revertable.length})
-        </button>
+          <Failures items={convertFailed} />
+        </ErrorNote>
       )}
     </div>
   )

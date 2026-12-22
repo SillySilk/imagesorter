@@ -1,6 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useApp } from '../context/AppContext'
 import { ensureCover, dropQueuedCovers } from '../books/covers'
+import { IcBook, IcImage, IcVideo } from './Icons'
+
+const KIND_ICON = { image: IcImage, video: IcVideo, book: IcBook }
 
 const THUMB_BATCH = 20
 
@@ -13,13 +16,13 @@ const shared: { token: number; map: Map<string, string> } = { token: -1, map: ne
 /** The Queue thumbnail grid, shared by the Inspector and the Books panel. */
 export default function QueueGrid() {
   const { state, dispatch } = useApp()
-  const { files, currentIndex, dispositions, filesToken } = state
+  const { files, currentIndex, filesToken } = state
 
   // Keyed by path, never by index. Culling shifts every later index, so an
   // index-keyed cache shows each file its former neighbour's thumbnail.
   const [thumbMap, setThumbMap] = useState<Map<string, string>>(() =>
     shared.token === filesToken ? shared.map : new Map())
-  const currentCellRef = useRef<HTMLDivElement>(null)
+  const currentCellRef = useRef<HTMLButtonElement>(null)
   const thumbMapRef = useRef(thumbMap)
   thumbMapRef.current = thumbMap
   const inFlightRef = useRef<Set<string>>(new Set())
@@ -125,39 +128,36 @@ export default function QueueGrid() {
     currentCellRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior })
   }, [currentIndex])
 
+  if (files.length === 0) return null
+
   return (
-    <div className="inspector-section">
-      <h4>Queue <span className="num">{files.length > 0 ? `${currentIndex + 1} / ${files.length}` : '—'}</span></h4>
+    <section className="queue-section">
+      <h2>In this folder <span className="count">{currentIndex + 1} of {files.length}</span></h2>
       <div className="queue-scroll">
         <div className="queue">
           {files.map((f, i) => {
             const isCurrent = i === currentIndex
-            const disp = dispositions[f.full_path]
             const thumb = thumbMap.get(f.full_path)
+            // '' means it was tried and has no thumbnail; undefined, still loading.
+            const Kind = f.type === 'video' || thumb === '' ? KIND_ICON[f.type] : null
             return (
-              <div
+              <button
                 key={f.full_path}
                 ref={isCurrent ? currentCellRef : null}
-                className={`queue-cell${isCurrent ? ' current' : disp === 'kept' ? ' kept' : disp === 'rejected' ? ' rejected' : ''}`}
+                className={`queue-cell${isCurrent ? ' current' : ''}`}
+                aria-current={isCurrent ? 'true' : undefined}
+                tabIndex={isCurrent ? 0 : -1}
                 title={f.filename}
                 onClick={() => dispatch({ type: 'SELECT_FILE', payload: i })}
               >
                 {thumb
-                  ? <img
-                      src={`data:image/png;base64,${thumb}`}
-                      alt=""
-                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  : <div className="queue-cell-placeholder" />
-                }
-              </div>
+                  ? <img src={`data:image/png;base64,${thumb}`} alt={f.filename} />
+                  : Kind && <><Kind /><span>{f.filename.split('.').pop()}</span></>}
+              </button>
             )
           })}
-          {files.length === 0 && Array(8).fill(0).map((_, i) => (
-            <div key={`empty-${i}`} className="queue-cell" />
-          ))}
         </div>
       </div>
-    </div>
+    </section>
   )
 }

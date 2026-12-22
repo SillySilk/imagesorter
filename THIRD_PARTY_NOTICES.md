@@ -15,3 +15,9 @@ tests, build tooling and source maps.
   Electron 33's Chromium (130) does not have.
 - **zip.js** (`vendor/zip.js`) — BSD 3-Clause License, Gildas Lormeau.
 - **fflate** (`vendor/fflate.js`) — MIT License, Arjun Barrett.
+
+## Fonts
+Bundled at `src/renderer/src/assets/fonts/`, both under the SIL Open Font License 1.1 (https://openfontlicense.org).
+
+- **Averia Serif Libre** — Copyright (c) 2011, Dan Sayers.
+- **Figtree** — Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree).

@@ -14,7 +14,7 @@ const files: FileInfo[] = ['a.jpg', 'b.jpg', 'c.jpg'].map(n => ({ filename: n, r
 let api: Record<string, any>
 function installApi() {
   api = {
-    config: { load: vi.fn().mockResolvedValue({ src: '', keep: '', options: {}, utilities: {}, appearance: { theme: 'burgundy', accent: '#a82d44', density: 'comfortable' } }), save: vi.fn() },
+    config: { load: vi.fn().mockResolvedValue({ src: '', keep: '', options: {}, utilities: {} }), save: vi.fn() },
     app: { version: vi.fn().mockResolvedValue('0.7.0'), getPendingFile: vi.fn().mockResolvedValue(null), onOpenFile: vi.fn(() => () => {}), onCanvasAction: vi.fn(() => () => {}) },
     scanner: { scan: vi.fn().mockResolvedValue([]) },
     image: { thumbnail: vi.fn().mockResolvedValue('AAAA') }

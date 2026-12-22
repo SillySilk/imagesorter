@@ -1,25 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useApp } from '../../context/AppContext'
-import { DecoCorner, IcX, IcGrid, IcPalette, IcCpu, IcMouse, IcKeyboard } from '../Icons'
+import { IcX } from '../Icons'
 import type { Config } from '../../../../main/config'
 import { samePath } from '../../utils/paths'
 import GeneralTab from './tabs/GeneralTab'
 import ControlsTab from './tabs/ControlsTab'
-import AppearanceTab from './tabs/AppearanceTab'
-import UtilitiesTab from './tabs/UtilitiesTab'
 
 const TABS = [
-  { group: 'Library', items: [
-    { id: 'general', label: 'General', Icon: IcGrid },
-  ]},
-  { group: 'Atelier', items: [
-    { id: 'sort-controls', label: 'Sort Mode', Icon: IcMouse, count: null },
-    { id: 'view-controls', label: 'View Mode', Icon: IcKeyboard, count: null },
-  ]},
-  { group: 'Suite', items: [
-    { id: 'appearance', label: 'Appearance', Icon: IcPalette },
-    { id: 'utilities', label: 'Utilities', Icon: IcCpu },
-  ]},
+  { id: 'general', label: 'General' },
+  { id: 'sort-controls', label: 'Sort controls' },
+  { id: 'view-controls', label: 'View controls' }
 ]
 
 export default function PreferencesModal() {
@@ -89,60 +79,40 @@ export default function PreferencesModal() {
     return () => document.removeEventListener('keydown', onKey)
   }, [state.settingsOpen, close, save])
 
+  // Focus moves into the window so Tab starts here, not on the picture behind.
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const shown = state.settingsOpen && !!draft
+  useEffect(() => { if (shown) dialogRef.current?.focus() }, [shown])
+
   if (!state.settingsOpen || !draft) return null
 
   return (
     <div className="scrim" onClick={e => { if (e.target === e.currentTarget) close() }}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        {/* Deco corners */}
-        <div className="modal-orn tl" style={{ color: 'var(--wine-3)' }}><DecoCorner /></div>
-        <div className="modal-orn tr" style={{ color: 'var(--wine-3)' }}><DecoCorner /></div>
-        <div className="modal-orn bl" style={{ color: 'var(--wine-3)' }}><DecoCorner /></div>
-        <div className="modal-orn br" style={{ color: 'var(--wine-3)' }}><DecoCorner /></div>
-
-        <div className="modal-header">
-          <div className="modal-title">
-            <span className="eyebrow">◆ PREFERENCES</span>
-            <h2>Aperture · <em>settings</em></h2>
-          </div>
-          <button className="modal-close" onClick={close}><IcX style={{ width: 14, height: 14 }} /></button>
-        </div>
-
-        <div className="modal-body">
-          <nav className="modal-tabs">
-            {TABS.map(group => (
-              <div key={group.group}>
-                <div className="group">{group.group}</div>
-                {group.items.map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    className={`tab-item${activeTab === id ? ' active' : ''}`}
-                    onClick={() => setActiveTab(id)}
-                  >
-                    <Icon />
-                    {label}
-                  </button>
-                ))}
-              </div>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabIndex={-1} ref={dialogRef} onClick={e => e.stopPropagation()}>
+        <header>
+          <h2 id="settings-title">Settings</h2>
+          <nav className="seg" aria-label="Settings pages">
+            {TABS.map(({ id, label }) => (
+              <button key={id} className={activeTab === id ? 'on' : ''} aria-current={activeTab === id ? 'page' : undefined} onClick={() => setActiveTab(id)}>
+                {label}
+              </button>
             ))}
           </nav>
+          <button className="icon-btn" aria-label="Close without saving" title="Close without saving (Esc)" onClick={close}><IcX /></button>
+        </header>
 
-          <div className="modal-content">
-            {activeTab === 'general' && <GeneralTab draft={draft} onChange={handleChange} />}
-            {activeTab === 'sort-controls' && <ControlsTab mode="sort" draft={draft} onChange={handleChange} />}
-            {activeTab === 'view-controls' && <ControlsTab mode="view" draft={draft} onChange={handleChange} />}
-            {activeTab === 'appearance' && <AppearanceTab draft={draft} onChange={handleChange} />}
-            {activeTab === 'utilities' && <UtilitiesTab draft={draft} onChange={handleChange} />}
-          </div>
+        <div className="modal-content">
+          {activeTab === 'general' && <GeneralTab draft={draft} onChange={handleChange} />}
+          {activeTab === 'sort-controls' && <ControlsTab mode="sort" draft={draft} onChange={handleChange} />}
+          {activeTab === 'view-controls' && <ControlsTab mode="view" draft={draft} onChange={handleChange} />}
         </div>
 
-        <div className="modal-footer">
-          <span className="footer-meta">◇ All edits apply live · Ctrl+S writes to disk</span>
+        <footer>
+          <button className="btn quiet-btn" onClick={reset}>Go back to the original settings</button>
           <span className="grow" />
-          <button className="btn ghost" onClick={reset}>Reset Defaults</button>
           <button className="btn" onClick={close}>Cancel</button>
-          <button className="btn primary" onClick={save}>Save</button>
-        </div>
+          <button className="btn primary" title="Ctrl+S" onClick={save}>Save</button>
+        </footer>
       </div>
     </div>
   )

@@ -3,17 +3,19 @@ import React, { ReactNode } from 'react'
 interface FieldProps {
   label: string
   desc?: string
+  /** Id for the label, so a switch can be named by it. */
+  id?: string
   children: ReactNode
 }
 
-export function Field({ label, desc, children }: FieldProps) {
+export function Field({ label, desc, id, children }: FieldProps) {
   return (
     <div className="field">
-      <div className="field-label">
-        {label}
-        {desc && <span className="desc">{desc}</span>}
+      <div>
+        <span id={id}>{label}</span>
+        {desc && <p className="quiet">{desc}</p>}
       </div>
-      <div className="field-control">{children}</div>
+      <div>{children}</div>
     </div>
   )
 }
@@ -21,23 +23,27 @@ export function Field({ label, desc, children }: FieldProps) {
 interface ToggleProps {
   value: boolean
   onChange: (v: boolean) => void
+  labelledBy: string
 }
-export function Toggle({ value, onChange }: ToggleProps) {
+export function Toggle({ value, onChange, labelledBy }: ToggleProps) {
   return (
-    <div className={`toggle${value ? ' on' : ''}`} onClick={() => onChange(!value)} role="switch" aria-checked={value} />
+    <button className={`toggle${value ? ' on' : ''}`} role="switch" aria-checked={value} aria-labelledby={labelledBy} onClick={() => onChange(!value)}>
+      <i /><span>{value ? 'On' : 'Off'}</span>
+    </button>
   )
 }
 
-interface SegProps {
+interface ChoiceProps {
   options: { value: string; label: string }[]
   value: string
   onChange: (v: string) => void
+  name?: string
 }
-export function Seg({ options, value, onChange }: SegProps) {
+export function Seg({ options, value, onChange }: ChoiceProps) {
   return (
-    <div className="seg">
+    <div className="seg" role="group">
       {options.map(o => (
-        <button key={o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
+        <button key={o.value} className={value === o.value ? 'on' : ''} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
@@ -45,18 +51,11 @@ export function Seg({ options, value, onChange }: SegProps) {
   )
 }
 
-interface SelectProps {
-  options: { value: string; label: string }[]
-  value: string
-  onChange: (v: string) => void
-}
-export function Select({ options, value, onChange }: SelectProps) {
+export function Select({ options, value, onChange, name }: ChoiceProps) {
   return (
-    <div className="select">
-      <select value={value} onChange={e => onChange(e.target.value)}>
-        {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </div>
+    <select className="input" value={value} aria-label={name} onChange={e => onChange(e.target.value)}>
+      {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
   )
 }
 
@@ -65,23 +64,19 @@ interface SliderProps {
   max: number
   value: number
   onChange: (v: number) => void
-  label?: string
+  suffix?: string
+  name: string
 }
-export function Slider({ min, max, value, onChange, label }: SliderProps) {
-  const pct = ((value - min) / (max - min)) * 100
+export function Slider({ min, max, value, onChange, suffix = '', name }: SliderProps) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div className="row">
       <input
-        type="range" min={min} max={max} value={value}
+        type="range" min={min} max={max} value={value} aria-label={name}
         className="slider"
-        style={{ '--p': `${pct}%` } as React.CSSProperties}
+        style={{ '--p': `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties}
         onChange={e => onChange(Number(e.target.value))}
       />
-      {label !== undefined && (
-        <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--silver-3)', minWidth: 32, textAlign: 'right' }}>
-          {value}
-        </span>
-      )}
+      <span className="amount">{value}{suffix}</span>
     </div>
   )
 }

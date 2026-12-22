@@ -1,49 +1,63 @@
 import React from 'react'
 import { useApp } from '../context/AppContext'
 import FileMenu from './FileMenu'
+import { IcBook, IcImage, IcMaximize, IcMinimize, IcSettings, IcTools, IcX } from './Icons'
+
+const TABS = [
+  { k: 'sort' as const, Icon: IcImage, label: 'Pictures' },
+  { k: 'utils' as const, Icon: IcTools, label: 'Tools' },
+  { k: 'books' as const, Icon: IcBook, label: 'Books' }
+]
+
+const MODES = [
+  { k: 'view' as const, label: 'View', title: 'Look through the folder. Clicking the picture never moves it.' },
+  { k: 'sort' as const, label: 'Sort', title: 'Clicking the picture keeps or rejects it.' }
+]
 
 export default function TitleBar() {
   const { state, dispatch } = useApp()
-  const { mode, files, currentIndex, config } = state
-
-  const srcName = config?.src ? config.src.split(/[\\/]/).pop() : null
-  const frameInfo = files.length > 0 ? `${srcName || 'folder'} · ${files.length} frames` : null
 
   return (
-    <div className="titlebar" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
-      <div className="brand" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        <div className="brand-mark"></div>
-        <div>
-          <div className="brand-name">Aper<span className="accent">ture</span></div>
-          <div className="brand-tag">Image Suite · v{state.version}</div>
-        </div>
-      </div>
+    <header className="titlebar">
+      <h1 className="brand">Aperture</h1>
+      <FileMenu />
 
-      <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        <FileMenu />
-      </div>
-
-      <div className="titlebar-spacer"></div>
-
-      <div className="title-meta" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        <div className="seg" style={{ padding: '1px' }}>
+      <nav className="tabs" aria-label="Side panel">
+        {TABS.map(({ k, Icon, label }) => (
           <button
-            className={mode === 'sort' ? 'on' : ''}
-            onClick={() => dispatch({ type: 'SET_MODE', payload: 'sort' })}
-          >Sort</button>
+            key={k}
+            className={`tab${state.railTab === k ? ' on' : ''}`}
+            aria-current={state.railTab === k ? 'page' : undefined}
+            onClick={() => dispatch({ type: 'SET_RAIL_TAB', payload: k })}
+          >
+            <Icon /> <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="grow" />
+
+      <div className="seg" role="group" aria-label="What clicking a picture does">
+        {MODES.map(({ k, label, title }) => (
           <button
-            className={mode === 'view' ? 'on' : ''}
-            onClick={() => dispatch({ type: 'SET_MODE', payload: 'view' })}
-          >View</button>
-        </div>
-        {frameInfo && <span><span className="dot"></span>{frameInfo}</span>}
+            key={k}
+            className={state.mode === k ? 'on' : ''}
+            aria-pressed={state.mode === k}
+            title={title}
+            onClick={() => dispatch({ type: 'SET_MODE', payload: k })}
+          >{label}</button>
+        ))}
       </div>
 
-      <div className="win-controls" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        <span className="min" title="Minimize" onClick={() => window.api.window.minimize()} style={{ cursor: 'pointer' }}></span>
-        <span className="max" title="Maximize" onClick={() => window.api.window.maximize()} style={{ cursor: 'pointer' }}></span>
-        <span className="close" title="Close" onClick={() => window.api.window.close()} style={{ cursor: 'pointer' }}></span>
+      <button className="icon-btn" title="Settings (Ctrl+,)" aria-label="Settings" onClick={() => dispatch({ type: 'OPEN_SETTINGS' })}>
+        <IcSettings />
+      </button>
+
+      <div className="win-controls">
+        <button aria-label="Minimize" onClick={() => window.api.window.minimize()}><IcMinimize /></button>
+        <button aria-label="Maximize or restore" onClick={() => window.api.window.maximize()}><IcMaximize /></button>
+        <button className="close" aria-label="Close" onClick={() => window.api.window.close()}><IcX /></button>
       </div>
-    </div>
+    </header>
   )
 }

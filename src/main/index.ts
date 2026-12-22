@@ -112,7 +112,7 @@ function createWindow(): void {
     minHeight: 600,
     frame: false,
     titleBarStyle: 'hidden',
-    backgroundColor: '#0c080d',
+    backgroundColor: '#10233a',
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

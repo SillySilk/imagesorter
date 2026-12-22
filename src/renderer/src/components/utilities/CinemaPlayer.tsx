@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react'
-import { IcPlay, IcPause, IcVol, IcFull } from '../Icons'
+import { IcPlay, IcPause, IcVol, IcMuted, IcFull } from '../Icons'
 import type { FileInfo } from '../../context/AppContext'
 
 interface Props {
@@ -144,36 +144,36 @@ export default function CinemaPlayer({ file }: Props) {
 
       {!playing && (
         <button className="vplay-center" onClick={togglePlay} aria-label="Play">
-          <IcPlay style={{ width: 26, height: 26, marginLeft: 4 }} />
+          <IcPlay />
         </button>
       )}
 
       <div className={`vbar${controlsVisible ? '' : ' hidden'}`} onDoubleClick={e => e.stopPropagation()}>
-        <button className="vbtn" onClick={togglePlay} title={playing ? 'Pause (click video)' : 'Play (click video)'}>
-          {playing ? <IcPause style={{ width: 15, height: 15 }} /> : <IcPlay style={{ width: 15, height: 15 }} />}
+        <button className="icon-btn" onClick={togglePlay} title={playing ? 'Pause' : 'Play'} aria-label={playing ? 'Pause' : 'Play'}>
+          {playing ? <IcPause /> : <IcPlay />}
         </button>
 
         <span className="vtime">{formatTime(currentTime)}</span>
 
         <input
-          className="vrange vseek"
+          className="slider vseek" aria-label="Position"
           type="range"
           min={0}
           max={duration || 0}
           step={0.05}
           value={currentTime}
           onChange={e => seek(Number(e.target.value))}
-          style={{ '--pct': `${progressPct}%` } as React.CSSProperties}
+          style={{ '--p': `${progressPct}%` } as React.CSSProperties}
         />
 
         <span className="vtime dim">{formatTime(duration)}</span>
 
         <div className="vvol">
-          <button className="vbtn" onClick={() => setMuted(m => !m)} title={muted ? 'Unmute' : 'Mute'}>
-            <IcVol style={{ width: 15, height: 15, opacity: muted ? 0.4 : 1 }} />
+          <button className="icon-btn" onClick={() => setMuted(m => !m)} title={muted ? 'Sound on' : 'Mute'} aria-label={muted ? 'Sound on' : 'Mute'}>
+            {muted ? <IcMuted /> : <IcVol />}
           </button>
           <input
-            className="vrange vvol-range"
+            className="slider vvol-range" aria-label="Volume"
             type="range"
             min={0}
             max={1}
@@ -184,16 +184,16 @@ export default function CinemaPlayer({ file }: Props) {
               setVolume(val)
               setMuted(val === 0)
             }}
-            style={{ '--pct': `${volPct}%` } as React.CSSProperties}
+            style={{ '--p': `${volPct}%` } as React.CSSProperties}
           />
         </div>
 
-        <button className="vbtn vrate" onClick={cycleRate} title="Playback speed">
+        <button className="zoom-readout" onClick={cycleRate} title="Playback speed">
           {rate}×
         </button>
 
-        <button className="vbtn" onClick={toggleFullscreen} title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
-          <IcFull style={{ width: 15, height: 15 }} />
+        <button className="icon-btn" onClick={toggleFullscreen} title={isFullscreen ? 'Leave full screen' : 'Full screen'} aria-label={isFullscreen ? 'Leave full screen' : 'Full screen'}>
+          <IcFull />
         </button>
       </div>
     </div>

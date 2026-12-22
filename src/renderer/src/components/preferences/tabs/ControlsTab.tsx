@@ -1,6 +1,7 @@
 import React from 'react'
 import { KeyRow, AddKeyRow } from '../forms/KeyRow'
-import type { Config, ModeSettings, Action } from '../../../../../main/config'
+import { formatKey } from '../../../utils/formatters'
+import type { Config, ModeSettings } from '../../../../../main/config'
 
 interface Props {
   mode: 'sort' | 'view'
@@ -9,11 +10,11 @@ interface Props {
 }
 
 const BUTTON_LABELS: Record<string, string> = {
-  left_click: 'Left Click',
-  right_click: 'Right Click',
-  middle_click: 'Middle Click',
-  wheel_up: 'Wheel Up',
-  wheel_down: 'Wheel Down',
+  left_click: 'Left click',
+  right_click: 'Right click',
+  middle_click: 'Middle click',
+  wheel_up: 'Wheel up',
+  wheel_down: 'Wheel down'
 }
 
 export default function ControlsTab({ mode, draft, onChange }: Props) {
@@ -25,52 +26,38 @@ export default function ControlsTab({ mode, draft, onChange }: Props) {
   }
 
   return (
-    <div>
-      <div className="section-title">{mode === 'sort' ? 'Sort' : 'View'} <em>controls</em></div>
-      <div className="section-sub">{mode === 'sort' ? 'Cull / Sort' : 'View Only'} · Mouse buttons, wheel & keys</div>
-
-      <div className="card" style={{ marginBottom: 14 }}>
-        <div style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--silver-4)', marginBottom: 12 }}>
-          Mouse Buttons
-        </div>
+    <>
+      <p className="quiet">
+        {mode === 'sort' ? 'These work while Sort is on.' : 'These work while View is on.'} Delete and Ctrl+Z always work the same way.
+      </p>
+      <section>
+        <h3>Mouse</h3>
         {Object.entries(settings.button_mappings).map(([btn, action]) => (
           <KeyRow
             key={btn}
-            keyName={btn}
             label={BUTTON_LABELS[btn] || btn}
             action={action}
-            required={btn === 'left_click' || btn === 'right_click'}
-            onActionChange={a => updateSettings({ button_mappings: { ...settings.button_mappings, [btn]: a as Action } })}
+            onActionChange={a => updateSettings({ button_mappings: { ...settings.button_mappings, [btn]: a } })}
           />
         ))}
-      </div>
-
-      <div className="card" style={{ marginBottom: 14 }}>
-        <div style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--silver-4)', marginBottom: 12 }}>
-          Wheel
-        </div>
         {Object.entries(settings.wheel_mappings).map(([whl, action]) => (
           <KeyRow
             key={whl}
-            keyName={whl}
             label={BUTTON_LABELS[whl] || whl}
             action={action}
-            required
-            onActionChange={a => updateSettings({ wheel_mappings: { ...settings.wheel_mappings, [whl]: a as Action } })}
+            onActionChange={a => updateSettings({ wheel_mappings: { ...settings.wheel_mappings, [whl]: a } })}
           />
         ))}
-      </div>
+      </section>
 
-      <div className="card">
-        <div style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--silver-4)', marginBottom: 12 }}>
-          Keys
-        </div>
+      <section>
+        <h3>Keyboard</h3>
         {Object.entries(settings.key_mappings).map(([key, action]) => (
           <KeyRow
             key={key}
-            keyName={key}
+            label={formatKey(key)}
             action={action}
-            onActionChange={a => updateSettings({ key_mappings: { ...settings.key_mappings, [key]: a as Action } })}
+            onActionChange={a => updateSettings({ key_mappings: { ...settings.key_mappings, [key]: a } })}
             onDelete={() => {
               const km = { ...settings.key_mappings }
               delete km[key]
@@ -78,10 +65,8 @@ export default function ControlsTab({ mode, draft, onChange }: Props) {
             }}
           />
         ))}
-        <AddKeyRow onAdd={(key, action) => {
-          updateSettings({ key_mappings: { ...settings.key_mappings, [key]: action as Action } })
-        }} />
-      </div>
-    </div>
+        <AddKeyRow onAdd={(key, action) => updateSettings({ key_mappings: { ...settings.key_mappings, [key]: action } })} />
+      </section>
+    </>
   )
 }

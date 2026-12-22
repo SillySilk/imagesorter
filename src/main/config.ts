@@ -22,7 +22,6 @@ export interface Config {
   view_settings: ModeSettings
   options: {
     recursive_loading: boolean
-    auto_advance: boolean
     confirm_delete: boolean
     overwrite_existing: boolean
     file_types: string[]
@@ -30,25 +29,10 @@ export interface Config {
      * (File → Open, Open with) is always shown regardless. */
     show_books: boolean
   }
-  appearance: {
-    theme: 'burgundy' | 'obsidian' | 'plum' | 'iron'
-    accent: string
-    display_font: string
-    ui_font: string
-    density: 'compact' | 'comfortable' | 'spacious'
-    chrome_grain: boolean
-    aperture_marks: boolean
-    brushed_metal: boolean
-  }
   utilities: {
-    cinema: { auto_switch: boolean; ab_loop_key: string }
     convert: {
       format: string; quality: number
       resize: 'none' | 'long' | 'pct'; strip_metadata: boolean; mirror_folders: boolean
-    }
-    upscale: {
-      engine: string; scale: 2 | 3 | 4; denoise: number; tile: number
-      preserve_grain: boolean; rebake_halation: boolean; match_source_filter: string
     }
     books: BookSettings
   }
@@ -90,7 +74,7 @@ const DEFAULT_VIEW_SETTINGS: ModeSettings = {
 }
 
 export const DEFAULT_CONFIG: Config = {
-  schema_version: 10,
+  schema_version: 11,
   src: '',
   keep: '',
   reject: '',
@@ -99,26 +83,13 @@ export const DEFAULT_CONFIG: Config = {
   view_settings: { ...DEFAULT_VIEW_SETTINGS },
   options: {
     recursive_loading: false,
-    auto_advance: false,
     confirm_delete: true,
     overwrite_existing: true,
     file_types: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'tiff', 'bmp', 'heic', 'psd', 'psb', 'cr2', 'nef', 'arw', 'dng'],
     show_books: true
   },
-  appearance: {
-    theme: 'burgundy',
-    accent: '#a82d44',
-    display_font: 'Cormorant Garamond',
-    ui_font: 'Inter',
-    density: 'comfortable',
-    chrome_grain: true,
-    aperture_marks: true,
-    brushed_metal: false
-  },
   utilities: {
-    cinema: { auto_switch: true, ab_loop_key: 'i' },
     convert: { format: 'jpeg', quality: 92, resize: 'none', strip_metadata: false, mirror_folders: false },
-    upscale: { engine: 'Real-ESRGAN_4x', scale: 4, denoise: 0, tile: 512, preserve_grain: false, rebake_halation: false, match_source_filter: 'none' },
     books: { theme: 'dark', font: 'serif', font_size: 100, line_height: 1.5, margin: 48, spread: 'auto', fit: 'page' }
   }
 }
@@ -231,9 +202,20 @@ export function migrate(data: Record<string, unknown>): Config {
   // v10: options.show_books and utilities.books arrive via the deep-merge
   // below — new keys only, nothing to rename or delete.
 
+  // v11: one look, so the theme, font and texture choices go. So do settings
+  // that never did anything (auto_advance: a kept or rejected file always leaves
+  // the list) and the switch that made videos show as a broken picture.
+  delete d.appearance
+  if (utils) {
+    delete utils.cinema
+    delete utils.upscale
+  }
+  const opts = d.options as Record<string, unknown> | undefined
+  if (opts) delete opts.auto_advance
+
   // v8: deep-merge new top-level sections with defaults (preserves existing values)
   const merged = deepMerge(DEFAULT_CONFIG, d as Partial<Config>)
-  merged.schema_version = 10
+  merged.schema_version = 11
   return merged
 }
 

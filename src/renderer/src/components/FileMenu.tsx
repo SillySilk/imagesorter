@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { useApp } from '../context/AppContext'
 import { useLoadFile } from '../hooks/useLoadFile'
 import { useLoadFolder } from '../hooks/useLoadFolder'
-import { IcFile, IcFolder, IcDownload, IcCopy, IcPrint, IcReveal } from './Icons'
+import { IcDown, IcFile, IcFolder, IcDownload, IcCopy, IcPrint, IcReveal } from './Icons'
 
 export default function FileMenu() {
   const [open, setOpen] = useState(false)
@@ -20,8 +20,13 @@ export default function FileMenu() {
     const handler = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
     }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', handler)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   const run = (fn: () => void) => { setOpen(false); fn() }
@@ -49,37 +54,34 @@ export default function FileMenu() {
   return (
     <div className="file-menu" ref={ref}>
       <button
-        className={`file-menu-trigger${open ? ' open' : ''}`}
+        className={`tab${open ? ' open' : ''}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={() => setOpen(o => !o)}
       >
-        File <span className="file-menu-arrow">▾</span>
+        File <IcDown />
       </button>
 
       {open && (
-        <div className="file-menu-dropdown">
-          <button className="fmi" onClick={() => run(loadFile)}>
-            <IcFile width={13} height={13} /> Open File
+        <div className="file-menu-dropdown" role="menu">
+          <button role="menuitem" onClick={() => run(() => loadFolder())}>
+            <IcFolder /> Open folder <kbd>Ctrl+O</kbd>
           </button>
-          <button className="fmi" onClick={() => run(() => loadFolder())}>
-            <IcFolder width={13} height={13} /> Open Folder
+          <button role="menuitem" onClick={() => run(loadFile)}>
+            <IcFile /> Open one file
           </button>
-
-          <div className="fmi-sep" />
-
-          <button className="fmi" disabled={!hasFile} onClick={() => run(handleSaveAs)}>
-            <IcDownload width={13} height={13} /> Save As…
+          <hr />
+          <button role="menuitem" disabled={!hasFile} onClick={() => run(handleSaveAs)}>
+            <IcDownload /> Save a copy
           </button>
-
-          <div className="fmi-sep" />
-
-          <button className="fmi" disabled={!isImage} onClick={() => run(handlePrint)}>
-            <IcPrint width={13} height={13} /> Print…
+          <button role="menuitem" disabled={!isImage} onClick={() => run(handlePrint)}>
+            <IcPrint /> Print
           </button>
-          <button className="fmi" disabled={!hasFile} onClick={() => run(handleCopy)}>
-            <IcCopy width={13} height={13} /> Copy to Clipboard
+          <button role="menuitem" disabled={!isImage} onClick={() => run(handleCopy)}>
+            <IcCopy /> Copy picture
           </button>
-          <button className="fmi" disabled={!hasFile} onClick={() => run(handleReveal)}>
-            <IcReveal width={13} height={13} /> Show in Explorer
+          <button role="menuitem" disabled={!hasFile} onClick={() => run(handleReveal)}>
+            <IcReveal /> Show in Explorer
           </button>
         </div>
       )}

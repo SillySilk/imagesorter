@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react'
 import type { Config } from '../../../main/config'
-import { applyAppearance } from '../appearance'
 import { samePath } from '../utils/paths'
 
 export interface FileInfo {
@@ -269,13 +268,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const configRef = React.useRef<AppState['config']>(null)
 
   useEffect(() => { configRef.current = state.config }, [state.config])
-
-  // Apply appearance settings to the document root whenever they change.
-  // Runs on initial config load and on every live edit from the Appearance tab.
-  const ap = state.config?.appearance
-  useEffect(() => {
-    if (ap) applyAppearance(ap)
-  }, [ap])
 
   useEffect(() => {
     const init = async () => {

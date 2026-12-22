@@ -23,8 +23,7 @@ const baseConfig = {
   reject: 'D:\\lib\\Rejected',
   app_mode: 'view',
   options: { confirm_delete: true, file_types: ['jpg'], recursive_loading: false, overwrite_existing: true },
-  appearance: { theme: 'burgundy', accent: '#a82d44', density: 'comfortable' },
-  utilities: { cinema: { auto_switch: true }, convert: {}, upscale: {} }
+  utilities: { convert: {} }
 }
 
 let api: Record<string, any>
